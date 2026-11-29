@@ -261,6 +261,7 @@
       "unknown_devicename": "The configured device was not found in any of the Apple Accts or the Mobile App device list",
       "unknown_icloud": "The configured device was not found in any of the Apple Accounts",
       "unknown_mobapp": "The configured device was not found in the Mobile App devices list",
+      "mobapp_disabled_in_ha": "The Mobile App device is disabled in HA. It will not be used until it is enabled on HA Settings > Devices and iCloud3 is restarted",
       "unknown_picture": "The configured picture file was not found in `config/www/...` directories",
       "unknown_apple_acct": "Apple Account is not selected for the assigned iCloud device",
       "unknown_icloud_mobapp": "Check the Apple Acct and Mobile App parameter values (Not found or Invalid)",
@@ -1126,6 +1127,7 @@
           "invalid_selection": "An invalid or header item was selected, reset to original value",
           "unknown_icloud": "The configured device was not found in any of the Apple Accounts",
           "unknown_mobapp": "The configured device was not found in the Mobile App devices list",
+          "mobapp_disabled_in_ha": "The Mobile App device is disabled in HA. It will not be used until it is enabled on HA Settings > Devices and iCloud3 is restarted",
           "unknown_picture": "The configured picture file was not found in `config/www/...` directories",
           "unknown_apple_acct": "Apple Account is not selected for the assigned iCloud device",
 
@@ -1345,6 +1347,7 @@
           "invalid_selection": "An invalid or header item was selected, reset to original value",
           "unknown_icloud": "The configured device was not found in any of the Apple Accounts",
           "unknown_mobapp": "The configured device was not found in the Mobile App devices list",
+          "mobapp_disabled_in_ha": "The Mobile App device is disabled in HA. It will not be used until it is enabled on HA Settings > Devices and iCloud3 is restarted",
           "unknown_picture": "The configured picture file was not found in `config/www/...` directories",
           "unknown_apple_acct": "Apple Account is not selected for the assigned iCloud device",
           "internet_error": "Internet Connection Error > iCloud3 cannot connect to the Internet",

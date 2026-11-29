@@ -95,6 +95,12 @@ import traceback
 import copy
 
 #<><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><>
+# Stale location alert: alert when location age > max(floor, interval_secs * MULT), capped at MAX
+STALE_ALERT_FLOOR_INZONE_SECS  = 120 * 60     # stationary in a zone, long gaps are normal
+STALE_ALERT_FLOOR_AWAY_SECS    = 30 * 60      # away from a zone, tracking matters more
+STALE_ALERT_INTERVAL_MULT      = 3
+STALE_ALERT_MAX_SECS           = 4 * 3600
+
 class iCloud3_Device(TrackerEntity):
 
     def __init__(self, devicename, conf_device):
@@ -1321,7 +1327,7 @@ class iCloud3_Device(TrackerEntity):
                 and self.interval_secs > 60
                 and Gb.is_icloud3_startup_inprocess is False
                 and self.loc_data_secs > 0
-                and secs_since(self.loc_data_secs) > self.old_loc_threshold_secs * 5
+                and secs_since(self.loc_data_secs) > self.stale_alert_secs
                 and self.is_tracking_paused is False):
             self.stale_data_alert_shown = True
             self.write_ha_sensor_state(NEXT_UPDATE, f"{YELLOW_WARNING}OLD LOC")
@@ -1334,6 +1340,15 @@ class iCloud3_Device(TrackerEntity):
             update_alert_sensor(Source=self, name=self.fname, error='stale_location', clear=True)
 
 #--------------------------------------------------------------------
+    @property
+    def stale_alert_secs(self):
+        """ Location age (secs) after which the stale data alert is displayed:
+            max(state-dependent floor, interval * multiplier), capped at the maximum """
+        floor_secs = (STALE_ALERT_FLOOR_INZONE_SECS if self.isin_zone
+                                                    else STALE_ALERT_FLOOR_AWAY_SECS)
+        return min(max(floor_secs, self.interval_secs * STALE_ALERT_INTERVAL_MULT),
+                   STALE_ALERT_MAX_SECS)
+
     @property
     def is_mobapp_data_good(self):
         return not self.is_mobapp_data_old

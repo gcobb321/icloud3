@@ -4,6 +4,7 @@ from ..const            import (ICLOUD3,
                                 HHMMSS_ZERO, DATETIME_ZERO, NONE_FNAME, INACTIVE,
                                 ICLOUD, MOBAPP, NO_MOBAPP, NO_IOSAPP, HOME,
                                 DEVICE_TYPE_INZONE_INTERVALS, IPAD_CELL, WATCH_WIFI,
+                                IPHONE, MAC, DEVICE_TYPE_ICONS,
                                 BASE,
                                 MIN, MAX, STEP, RANGE_UM,
                                 IC3LOG_FILENAME,
@@ -32,7 +33,7 @@ from ..const_config     import (CONF_PARAMETER_TIME_STR, CONF_PICTURE_WWW_DIRS, 
                                 CF_DEVICE_SENSORS, CONF_APPLE_ACCOUNTS, DEFAULT_APPLE_ACCOUNT_CONF,
                                 CONF_AUTH_METHODS, CURRENT, PUSH, HWKEY, TEXT, ZONE,
                                 CONF_SENSORS_MONITORED_DEVICES, CONF_SENSORS_TRACK_FROM_ZONES,
-                                CONF_DEVICE_TYPE, )
+                                CONF_DEVICE_TYPE, CONF_ICON, CONF_RAW_MODEL, CONF_MODEL, )
 from ..const_char       import (RARROW, RARROW2, NLSP4, )
 from ..const_sensor      import (SENSOR_DEFINITION, SENSOR_GROUPS, SENSOR_LIST_DISTANCE,
                                 SENSOR_FNAME, SENSOR_TYPE, SENSOR_ICON,
@@ -1264,6 +1265,21 @@ def _update_device_parameters():
             log_info_msg(   f"Updated Configuration File items (Device), "
                             f"{conf_device[CONF_IC3_DEVICENAME]}, "
                             f"Added-{new_items}, Deleted-{del_items})")
+
+        # v3.8.2 - Macs were set up as an iPhone. Apple's deviceClass ('MacBookPro') is not
+        # in DEVICE_TYPE_NAMES. The raw_model/model fields are from Apple and are correct
+        if (conf_device[CONF_DEVICE_TYPE] != MAC
+                and (conf_device[CONF_RAW_MODEL].startswith(('Mac', 'iMac'))
+                    or conf_device[CONF_MODEL].startswith(('Mac', 'iMac')))):
+            old_device_type = conf_device[CONF_DEVICE_TYPE]
+            conf_device[CONF_DEVICE_TYPE] = MAC
+            if conf_device[CONF_ICON] == DEVICE_TYPE_ICONS[IPHONE]:
+                conf_device[CONF_ICON] = DEVICE_TYPE_ICONS[MAC]
+            update_flag = True
+            log_info_msg(   f"Updated Configuration File items (Device), "
+                            f"{conf_device[CONF_IC3_DEVICENAME]}, "
+                            f"DeviceType-{old_device_type}{RARROW}{MAC}, "
+                            f"Model-{conf_device[CONF_RAW_MODEL]}")
 
         Gb.conf_devices[cd_idx] = conf_device
 

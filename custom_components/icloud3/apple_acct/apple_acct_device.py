@@ -1,6 +1,6 @@
 
 from ..global_variables import GlobalVariables as Gb
-from ..const            import (AIRPODS, AIRPODS_DN, NONE_FNAME,
+from ..const            import (AIRPODS, AIRPODS_DN, MAC, NONE_FNAME,
                                 EVLOG_NOTICE, EVLOG_ALERT,
                                 HHMMSS_ZERO,
                                 ICLOUD, NAME, ID,
@@ -148,6 +148,11 @@ class iCloud_AppleAcctDevice():
         elif self.raw_model.startswith('AirTags'):
             self.model       = 'AirTags'
             self.device_type = 'airtags'
+
+        # Apple's deviceClass for a Mac is 'MacBookPro', 'MacBookAir', 'iMac', 'Mac', etc.
+        # They are not in DEVICE_TYPE_NAMES so they were set up as an iPhone
+        elif self.device_type.startswith('mac') or self.device_type == 'imac':
+            self.device_type = MAC
 
 #----------------------------------------------------------------------
     @property

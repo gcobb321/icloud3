@@ -5,7 +5,7 @@ from ..const            import (ICLOUD3, DOMAIN,
                                 ALERT_CRITICAL, ALERT_APPLE_ACCT, ALERT_DEVICE, ALERT_STARTUP, ALERT_OTHER,
                                 SETTINGS_INTEGRATIONS_MSG, INTEGRATIONS_IC3_CONFIG_MSG,
                                 ICLOUD,
-                                ICLOUD, MOBAPP, DISTANCE_TO_DEVICES, )
+                                ICLOUD, MOBAPP, DISTANCE_TO_DEVICES, LOCATION, )
 from ..const_config     import (CONF_SENSORS_HASH, CONF_VERSION, ZONE_DISTANCE, CONF_APPLE_ACCT,
                                 CONF_PASSWORD, CONF_LOCATE_ALL, CONF_SERVER_LOCATION, )
 from ..const_char       import (CRLF, CRLF_DOT, CRLF_HDOT, CRLF_LDOT, CRLF_X, CRLF_RED_ALERT, NL,
@@ -139,8 +139,8 @@ def stage_2_prepare_configuration():
         if len(Gb.conf_apple_accounts) > 0:
             start_ic3.request_analytics_approval()
 
-        # Request the switch to the iCloud3 repository if iCloud3 was installed from
-        # the iCloud3 Beta repository in HACS or the Marketplace
+        # Switch to the iCloud3 repository if iCloud3 was installed from the iCloud3
+        # Beta repository in HACS or the Marketplace (the Repairs issue if it fails)
         mp.check_icloud3_beta_repository()
 
     except Exception as err:
@@ -370,6 +370,15 @@ def stage_7_initial_locate():
         Device.was_icloud_initial_locate_done = True
 
         if Device.AADev_icloud:
+            # A restart reuses the logged in Apple Acct and its device data, no Apple
+            # request is made. Show the cached data being used in the EvLog RawData Traffic.
+            # On an initial start, the msg is posted when the AADev object is created
+            # (apple_acct_devices._create_AADeviceData_object)
+            if Gb.was_icloud3_reloaded:
+                AADev = Device.AADev_icloud
+                if AADev.AADevices and LOCATION in AADev.device_data:
+                    AADev.AADevices.post_device_rawdata_msg(AADev, force_display=True)
+
             Device.update_dev_loc_data_from_raw_data_ICLOUD(Device.AADev_icloud)
         else:
             continue

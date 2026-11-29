@@ -335,6 +335,9 @@ def format_device_list_item(self, conf_device):
             device_text += f"({mobapp_dname})"
         elif mobapp_dname in Gb.device_info_by_mobapp_dname:
             device_text += f"({Gb.device_info_by_mobapp_dname[mobapp_dname][0]})"
+        elif mobapp_dname in Gb.mobapp_id_by_disabled_mobapp_dname:
+            mobapp_fname = Gb.mobapp_fname_by_disabled_mobapp_dname.get(mobapp_dname, mobapp_dname)
+            device_text += f"({mobapp_fname} {RED_ALERT}DISABLED IN HA)"
         else:
             device_text += f"({mobapp_dname} {RED_ALERT}UNKNOWN MOBAPP ENTITY)"
 
@@ -467,7 +470,7 @@ async def build_icloud_device_selection_list(self, selected_devicename=None):
         apple_id = conf_device[CONF_APPLE_ACCT] if conf_device[CONF_APPLE_ACCT] != '' else 'NONE'
         device_list_item_key = apple_id_dev(apple_id, devicename)
         all_devices_not_available[device_list_item_key] = (
-                    f" ⊘ {apple_id_aadev_name}{AASEP}{apple_user(apple_id)}{status_msg}")
+                    f" −⃝ {apple_id_aadev_name}{AASEP}{apple_user(apple_id)}{status_msg}")
 
         # Save the FamShr config parameter in case it is not found
         if devicename == selected_devicename:
@@ -507,7 +510,7 @@ async def build_icloud_device_selection_list(self, selected_devicename=None):
                                     f"{available_line.upper()}{'…'*end_dots_len}"}
 
         if devices_available == {}:
-            devices_available ={f".nodev": " ⊘ All Apple account devices are assigned"}
+            devices_available ={f".nodev": " −⃝ All Apple account devices are assigned"}
 
         all_devices_available.update(apple_id_hdr_available)
         all_devices_available.update(devices_available)
@@ -577,7 +580,7 @@ def get_icloud_devices_list_avail_used_this(aa_idx, AppleAcct, apple_acct_owner,
             device_id = AppleAcct.device_id_by_aadev_dname[aadev_name]
             AADev = AppleAcct.AADev_by_device_id[device_id]
             conf_apple_acct, conf_aa_idx = config_file.conf_apple_acct(AppleAcct.apple_id)
-            locate_all_sym = '' if conf_apple_acct[CONF_LOCATE_ALL] else 'ⓧ '
+            locate_all_sym = '' if conf_apple_acct[CONF_LOCATE_ALL] else 'ⓧ⃝ '
             family_device = f'{ITEM_SEP}FamilyDevice' if AADev.family_share_device else ''
             if family_device  and locate_all_sym:
                 family_device = 'FamilyDevice, APPLE ACCT NOT LOCATING ALL DEVICES'
@@ -618,7 +621,7 @@ def get_icloud_devices_list_avail_used_this(aa_idx, AppleAcct, apple_acct_owner,
 
             # Assigned to another device
             _assigned_to_fname = icloud_device_assigned_to(AppleAcct, aadev_name)
-            item_line = (f" ⊘ {_apple_user_device}{RARROW}"
+            item_line = (f" −⃝ {_apple_user_device}{RARROW}"
                         f"{_assigned_to_fname}{family_device}{ITEM_SEP}"
                         f"{device_model}")
             devices_used[device_list_item_key] = item_line
@@ -671,9 +674,8 @@ async def build_mobapp_entity_selection_list(self, selected_devicename=None):
             Gb.devicenames_by_mobapp_dname[_conf_device[CONF_MOBILE_APP_DEVICE]] = devicename
             Gb.mobapp_dnames_by_devicename[devicename] = _conf_device[CONF_MOBILE_APP_DEVICE]
 
-
     # Build line for all devices (this, available, assigned)
-    mobapp_devices ={mobapp_dname:(
+    mobapp_devices = {mobapp_dname:(
                         f" • {mobapp_info[0]} "
                         f"(device_tracker.{mobapp_dname}){ITEM_SEP}"
                         f"{mobapp_info[3]}")
@@ -700,7 +702,7 @@ async def build_mobapp_entity_selection_list(self, selected_devicename=None):
             else:
                 fname_devicename = f"{RED_ALERT}{devicename} (UNKNOWN)"
 
-            mobapp_info = f" ⊘ {mobapp_info[2:]}"
+            mobapp_info = f" −⃝ {mobapp_info[2:]}"
             devices_used[mobapp_dname] = (
                         f"{mobapp_info.split(';')[0]}{RARROW}{fname_devicename}")
 
@@ -714,9 +716,29 @@ async def build_mobapp_entity_selection_list(self, selected_devicename=None):
         # log_exception(err)
         scan_for_mobapp_devices = {}
 
+    # Disabled device_trackers are not in Gb.device_info_by_mobapp_dname. List them so the
+    # user knows they exist. The '.' key makes them an invalid selection.
+    conf_mobapp_dname = self.conf_device[CONF_MOBILE_APP_DEVICE] if selected_devicename else ''
+    devices_disabled = {f".disabled_{mobapp_dname}": (
+                            f" −⃝ {Gb.mobapp_fname_by_disabled_mobapp_dname.get(mobapp_dname, mobapp_dname)} "
+                            f"(device_tracker.{mobapp_dname}){RARROW}DISABLED IN HA")
+                        for mobapp_dname in Gb.mobapp_id_by_disabled_mobapp_dname
+                        if mobapp_dname != conf_mobapp_dname}
+
     if devices_available == {}:
-        devices_available = {f"nodev": " ⊘ All MobApp devices are assigned"}
+        devices_available = {f"nodev": " −⃝ All MobApp devices are assigned"}
+
+    # This device's MobApp device_tracker is disabled in HA. The key is the config value
+    # so the form can be saved without changing it.
     if (selected_devicename
+            and is_empty(devices_this_device)
+            and conf_mobapp_dname in Gb.mobapp_id_by_disabled_mobapp_dname):
+        devices_this_device = {conf_mobapp_dname:
+                f"{RED_ALERT}{Gb.mobapp_fname_by_disabled_mobapp_dname.get(conf_mobapp_dname, conf_mobapp_dname)} "
+                f"(device_tracker.{conf_mobapp_dname}){RARROW}DISABLED IN HA, "
+                f"Enable it on HA Settings > Devices"}
+
+    elif (selected_devicename
             and is_empty(devices_this_device)
             and self.conf_device[CONF_MOBILE_APP_DEVICE] != 'None'
             and self.conf_device[CONF_MOBILE_APP_DEVICE].startswith('ScanFor:') is False):
@@ -736,6 +758,11 @@ async def build_mobapp_entity_selection_list(self, selected_devicename=None):
     self.mobapp_list_text_by_entity_id.update(
                             {'.assigned': f"{'…'*6} ASSIGNED TO ANOTHER ICLOUD3 DEVICE {'…'*25}"})
     self.mobapp_list_text_by_entity_id.update(dict_sort_values(devices_used))
+
+    if isnot_empty(devices_disabled):
+        self.mobapp_list_text_by_entity_id.update(
+                            {'.disabled': f"{'…'*6} DISABLED IN HA (Settings > Devices) {'…'*28}"})
+        self.mobapp_list_text_by_entity_id.update(dict_sort_values(devices_disabled))
 
     self.mobapp_list_text_by_entity_id.update(
                             {'.scanfor': f"{'…'*6} SCAN FOR DEVICE TRACKER ENTITY {'…'*28}"})

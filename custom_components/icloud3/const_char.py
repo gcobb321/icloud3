@@ -18,7 +18,7 @@ oPhone=►▶→⟾➤➟➜➔➤🡆🡪🡺⟹🡆➔ᐅ◈🝱☒☢⦻⛒�
 ▶\uFE0E    -- Arrow right that will display correctly on iPad
 
 〔 〕《》᚛-᚜ ｟ ｠ 〈 〉 ◹◿ ◢◥ ⩓⩔ v^△▽▿▴▾ ↘⇗ ⩠⩢ …⋮⠇⠸⠿⡇⢸⣿d↞↠⇔
-Important =✔️❗❌✨➰⚠️☢❓⚽⛔🛑⚡⭐◌\⭕🔶🔸ⓘ• ⍰ ‶″“”‘’‶″ 🕓 🔻🔺✔☁️🍎🔻⮽➕⚙️
+Important =✔️❗‼️❌✨➰⚠️☢❓⚽⛔🛑⚡⭐◌\⭕🔶🔸ⓘ• ⍰ ‶″“”‘’‶″ 🕓 🔻🔺✔☁️🍎🔻⮽➕⚙️
 🔴🔵🟢🟡🟠🟣🟤⚫⚪🔘
 🟥🟦🟩🟨🟧🟪🟫⬛⬜🔲🔳
 🔶🔷🔸🔹🔺🔻🔸
@@ -68,14 +68,15 @@ RED_X             = '❌'
 GREEN_ALERT       = '❎ '
 YELLOW_WARNING    = '⚠️'
 RED_ALERT         = '⛔ '
+# RED_ALERT         = '‼️ '
 RED_STOP          = '🛑'
 RED_CIRCLE        = '⭕'
 SMALL_X           = 'ⓧ '
 CIRCLE_STAR       = '✪ '
 CIRCLE_STAR2      = '✪'
-CIRCLE_BIG_X      = 'ⓧ'
-CIRCLE_SLASH      = '⊘'
-CIRCLE_X          = 'ⓧ'
+CIRCLE_DASH      = '−⃝'     # Minus (U+2212) + combining enclosing circle (U+20DD)
+CIRCLE_X         = 'ⓧ⃝'     # ⓧ (U+24E7) + combining enclosing circle (U+20DD)
+# CIRCLE_X          = 'ⓧ'
 MONITOR_SYMB      = 'Ⓜ'
 # INACTIVE_SYMB     = 'ⓧ'
 # INACTIVE_SYMB     = '🔺'
@@ -84,10 +85,12 @@ INACTIVE_SYMB     = '🔸'
 SMALL_DOT         = '﹒'
 SMALL_DOT2        = '․'
 DOT               = '• '
+DOT_DOT           = '••'
 ITEM_SEP          = ' • '
 PDOT              = '•'
 SQUARE_DOT        = '▪'
 HDOT              = '◦ '
+HDOT_HDOT         = '◦◦'
 PHDOT             = '◦'
 LCBRACE           = '{'
 RCBRACE           = '}'

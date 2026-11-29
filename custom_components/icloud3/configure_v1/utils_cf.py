@@ -24,9 +24,15 @@ VALID_ERROR_MSG = [ 'conf_updated',
 #                      MISCELLANEOUS UTILITY FUNCTIONS
 #
 #<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
+# Field messages that are displayed like an error but are only a notice. They do not
+# stop the update from being saved.
+NOTICE_ERROR_MSG = ['mobapp_disabled_in_ha']
+
 def any_errors(self):
-    return (isnot_empty(self.errors)
-                and self.errors.get('base') not in VALID_ERROR_MSG)
+    errors = {pname: error  for pname, error in self.errors.items()
+                            if error not in NOTICE_ERROR_MSG}
+    return (isnot_empty(errors)
+                and errors.get('base') not in VALID_ERROR_MSG)
 
 def no_errors(self):
     return not any_errors(self)

@@ -576,7 +576,7 @@ def update_mobapp_data_from_entity_attrs(Device, device_trkr_attrs):
         dev_type_name = '' if instr(Device.fname, dev_type_name) else f", {dev_type_name}"
 
         post_rawdata(Device.devicename,
-                    f"{Device.fname}{dev_type_name} > MobApp, "
+                    f"MobApp > {Device.fname}{dev_type_name}, "
                     f"{Device.mobapp_data_trigger[:8].title()}, "
                     f"{format_time_age(mobapp_data_secs, smh_abbrev=True)}")
     except Exception as err:

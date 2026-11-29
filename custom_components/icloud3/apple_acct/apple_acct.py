@@ -23,7 +23,7 @@ from ..const                import (EVLOG_NOTICE, EVLOG_ALERT,
 from ..const_config         import (CONF_AUTH_METHODS, CURRENT, PUSH, TEXT, TEXT_1, TEXT_2, HWKEY,
                                     CONF_APPLE_ACCT, CONF_PASSWORD, AUTH_METHOD_FNAME, )
 from ..const_char           import (LINK, RLINK, LLINK, DOTS, RED_X, NL3, CRLF_DOT, CRLF_STAR,
-                                    CRLF_CHK, CRLF_HDOT, )
+                                    CRLF_CHK, CRLF_HDOT, RARROW, )
 from ..utils.utils          import (instr, is_empty, isnot_empty, list_add, list_del, list_to_str, dict_del,
                                     encode_password, decode_password, apple_user, is_running_in_event_loop, )
 from ..utils                import file_io
@@ -32,7 +32,7 @@ from ..utils.time_util      import (time_now, time_now_secs, secs_to_time, s2t, 
                                     secs_since, secs_to_hhmm, next_min_mark_secs, format_date,
                                     format_secs_since, format_age, format_time_age )
 from ..utils.messaging      import (post_event, post_alert, post_alert, post_error_msg,
-                                    post_greenbar_msg, update_alert_sensor,
+                                    post_greenbar_msg, update_alert_sensor, post_rawdata,
                                     _evlog, _log, more_info, add_log_file_filter,
                                     log_info_msg, log_error_msg, log_debug_msg, log_warning_msg,
                                     log_exception, log_banner, )
@@ -214,7 +214,15 @@ class AppleAcctManager(object):
                 raise AppleAcctFailedLoginException(msg)
 
 
-            list_add(Gb.AppleAccts, self)
+            # Set before the AppleAcct is added to Gb.AppleAccts. The icloud3_alerts sensor
+            # (event loop) reads it while this object is still being built (executor) (#744)
+            self.alerts_by_alert_key = {}           # Items that will be added to the icloud3_alerts sensor
+
+            # A validate-only AppleAcct (Configure/startup username/password check) is not
+            # a real Apple Acct, it is never logged into and must not be listed. It is added
+            # before the login so the login's alerts (Source=self) are found by alert_key_source
+            if srp_validate_only is False:
+                list_add(Gb.AppleAccts, self)
             self.setup_time     = time_now()
             self.user           = {"accountName": apple_id, "password": password}
             self.apple_id       = apple_id
@@ -264,8 +272,7 @@ class AppleAcctManager(object):
             self.name                 = ''
             self.account_country_code = ''          # accountCountryCode fro data when token was refreshed
             self.srp_upw_valid_secs   = 0           # time when the srp password was validated and accepted
-            self.alerts_by_alert_key  = {}           # Items that will be added to the icloud3_alerts sensor
-            self.fmly_missing_cnt_by_prs_id        = {}  # Refreshes in a row without a Family member's devices
+            self.fmly_missing_cnt_by_prs_id       = {}  # Refreshes in a row without a Family member's devices
             self.fmly_missing_retry_secs_by_prs_id = {}  # No refresh for that member's Devices until this time
 
             self.config_flow_login   = config_flow_login  # Indicates this AppleAcct object is beinging created from config_flow
@@ -664,19 +671,27 @@ class AppleAcctManager(object):
 
         # self.is_reauth_needed = self._set_is_reauth_needed
 
+        # Each auth method tried and its result, for the EvLog RawData Traffic msg
+        auth_steps = []
+
         # Validate token - Consider authenticated if token is valid (POST=validate)
         if (refresh_session is False
                 and self.session_data.get('session_token')
                 and 'dsid' in self.params):
             self.login_auth_method = "ValidToken"
             login_successful = self._validate_token()
+            auth_steps.append(f"Validate-{'OK' if login_successful else 'Fail'}")
 
             log_debug_msg(f"{self.apple_user}, {self.login_auth_method}, {login_successful=}")
 
         # Authenticate - Sign into Apple Account (POST=/signin)
         if login_successful is False:
             self.login_auth_method = "TrustToken"
+            # No session token - _authenticate_with_token fails without an Apple request
+            # (the Configure reauth screen clears it)
+            has_token = bool(self.session_data.get("session_token"))
             login_successful = self._authenticate_with_token()
+            auth_steps.append(f"Token-{'OK' if login_successful else 'Fail' if has_token else 'None'}")
 
             log_debug_msg(f"{self.apple_user}, {self.login_auth_method}, {login_successful=}")
 
@@ -686,6 +701,7 @@ class AppleAcctManager(object):
             # Waiting for an Auth Code, the tracking loop's Password SRP was sent recently
             if self._is_reauth_needed_srp_too_soon(srp_wait):
                 self._set_srp_return_error_code()
+                auth_steps.append("Password-Skip")
 
             else:
                 # The token was refused so a new password signin is needed. Drop the saved
@@ -697,6 +713,11 @@ class AppleAcctManager(object):
 
                 if login_successful is False:
                     self._set_srp_return_error_code()
+
+                # Not sent - Skipped by the SRP signin interval check or failed before
+                # the signin/init request
+                auth_steps.append(  f"Password-"
+                                    f"{'OK' if login_successful else 'Fail' if self.srp_signin_sent else 'Skip'}")
 
         #TESTCODE
         # login_successful = False
@@ -753,7 +774,26 @@ class AppleAcctManager(object):
 
         self.set_trust_token_expire_in_days()
 
+        self.post_auth_rawdata(
+                    f"{'Reauth' if refresh_session else 'Login'}, "
+                    f"{RARROW.join(auth_steps).strip()}"
+                    f"{', Need Code' if self.is_reauth_needed else ''}")
+
         return self.is_authenticated
+
+#----------------------------------------------------------------------------
+    def post_auth_rawdata(self, auth_msg):
+        '''
+        Post the authentication info msg in the EvLog RawData Traffic.
+        The Apple request msgs only show the endpoint and response code. This shows the
+        auth method that was used and its result.
+
+            •• Auth.. > gco**1**21@, Reauth, Token-Fail → Password-OK, Need Code
+        '''
+        try:
+            post_rawdata(self.apple_id, f"Auth.. > {self.apple_user}, {auth_msg}")
+        except Exception as err:
+            log_exception(err)
 
 #----------------------------------------------------------------------------
     def _authenticate_with_token(self):
@@ -1042,7 +1082,9 @@ class AppleAcctManager(object):
         Return Apple's first serviceErrors code ('-900007') from a response, or ''
         '''
         try:
-            return str(data['serviceErrors'][0]['code'])
+            # Apple uses 'serviceErrors' or 'service_errors' (verify/trusteddevice/securitycode)
+            service_errors = data.get('serviceErrors') or data.get('service_errors')
+            return str(service_errors[0]['code'])
         except Exception:
             return ''
 
@@ -2151,7 +2193,21 @@ class AppleAcctManager(object):
         icloud_io.put(self, url, headers=headers)
 
         # Apple answers this endpoint with a 202 (Accepted), not a 200/204
-        return self.response_code in (200, 202, 204)
+        is_sent = self.response_code in (200, 202, 204)
+        self.post_auth_rawdata( f"Auth Code Sent, Push" if is_sent else
+                                f"Auth Code Not Sent, Push{self._auth_code_result_code()}")
+
+        return is_sent
+
+#----------------------------------------------------------------------------
+    def _auth_code_result_code(self):
+        '''
+        Return the response code and Apple's serviceError code for the auth code msgs
+            ' (423/-22981)'
+        '''
+        service_error = self._srp_service_error_code(getattr(self.iCloudSession, 'data', {}))
+        service_error = f"/{service_error}" if service_error else ''
+        return f" ({self.response_code}{service_error})"
 
 #----------------------------------------------------------------------------
     def validate_2fa_push_popup_window_code(self, code):
@@ -2169,6 +2225,7 @@ class AppleAcctManager(object):
             if error.code == -21669:
                 log_error_msg(  f"Apple Acct > {self.account_owner}, "
                                 f"Incorrect Authentication Code")
+                self.post_auth_rawdata(f"Auth Code Rejected, Push ({error.code})")
                 return False
 
         except Exception as err:
@@ -2181,6 +2238,7 @@ class AppleAcctManager(object):
         if self.response_code == 400:
             log_error_msg(  f"Apple Acct > {self.account_owner}, "
                             f"Incorrect Authentication Code")
+            self.post_auth_rawdata(f"Auth Code Rejected, Push{self._auth_code_result_code()}")
             return False
 
         self.trust_session()
@@ -2196,6 +2254,7 @@ class AppleAcctManager(object):
             self.update_token_pw_valid_reauth_data()
 
         log_debug_msg(f"{self.apple_user}, Auth Code {valid_msg}")
+        self.post_auth_rawdata(f"Auth Code {valid_msg}, Push")
         post_greenbar_msg('')
 
         # Return true if 2fa code was successful
@@ -2342,6 +2401,7 @@ class AppleAcctManager(object):
 
             if self.response_code in (200, 202, 204):
                 log_info_msg(f"{self.apple_user}, Text Authentication Code sent to Phone-{phone_id}")
+                self.post_auth_rawdata(f"Auth Code Sent, Text{phone_id}")
                 return True
 
             # Apple accepted the request but refused to send the code. 423 is the
@@ -2349,6 +2409,7 @@ class AppleAcctManager(object):
             # number and Apple will not send another one for a while.
             log_error_msg(  f"{self.apple_user}, Apple did not send the Text Authentication "
                             f"Code to Phone-{phone_id}, {self.response_code_desc}")
+            self.post_auth_rawdata(f"Auth Code Not Sent, Text{phone_id}{self._auth_code_result_code()}")
 
             return False
 
@@ -2380,6 +2441,7 @@ class AppleAcctManager(object):
         except AppleAcctAPIResponseException as err:
             if err.code == -21669:
                 log_error_msg(f"{self.apple_user}, Incorrect Text Authentication Code")
+            self.post_auth_rawdata(f"Auth Code Rejected, Text{phone_id} ({err.code})")
             return False
         except Exception as err:
             log_exception(err)
@@ -2390,6 +2452,7 @@ class AppleAcctManager(object):
         # session and logging in again would fail anyway.
         if self.response_code == 400:
             log_error_msg(f"{self.apple_user}, Incorrect Text Authentication Code")
+            self.post_auth_rawdata(f"Auth Code Rejected, Text{phone_id}{self._auth_code_result_code()}")
             return False
 
         # Same trust+relogin sequence as validate_2fa_code()
@@ -2399,6 +2462,8 @@ class AppleAcctManager(object):
 
         if self.is_reauth_needed is False:
             self.update_token_pw_valid_reauth_data()
+
+        self.post_auth_rawdata(f"Auth Code {'Rejected' if self.is_reauth_needed else 'Accepted'}, Text{phone_id}")
 
         return not self.is_reauth_needed
 

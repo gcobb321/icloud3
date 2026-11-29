@@ -794,6 +794,11 @@ class OptionsFlow_iCloud3Device_Steps:
                 and instr(Gb.conf_tracking[CONF_DATA_SOURCE], MOBAPP)):
             self.errors[CONF_MOBILE_APP_DEVICE] = 'unknown_mobapp'
 
+        # Not an error, the device can be saved (utils_cf.NOTICE_ERROR_MSG). It tells the
+        # user the MobApp device is disabled in HA.
+        elif ui_mobile_app_name in Gb.mobapp_id_by_disabled_mobapp_dname:
+            self.errors[CONF_MOBILE_APP_DEVICE] = 'mobapp_disabled_in_ha'
+
         # A Monitored device uses the data refreshed by a Tracked device in the same Apple
         # Acct. It can not be the last Tracked device or be in an Apple Acct with no Tracked
         # devices. Reset it to Tracked and do not save the update. Inactive is ok.

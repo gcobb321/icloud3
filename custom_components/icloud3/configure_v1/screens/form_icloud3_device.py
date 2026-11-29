@@ -11,7 +11,7 @@ from ...const_config        import (CONF_PICTURE_WWW_DIRS, CONF_APPLE_ACCT, CONF
                                     CONF_AADEV_NAME, CONF_MOBILE_APP_DEVICE, CONF_TRACKING_MODE,
                                     CONF_INZONE_INTERVAL, CONF_FIXED_INTERVAL, )
 from ...const_char          import (RED_ALERT, LINK, RARROW, INACTIVE_SYMB, MONITOR_SYMB, ITEM_SEP,
-                                    CIRCLE_STAR2, CIRCLE_SLASH, )
+                                    CIRCLE_STAR2, )
 
 from ...utils.utils         import (instr, list_to_str, list_add, is_empty, isnot_empty,
                                     apple_user, apple_user_dev, apple_id_dev,

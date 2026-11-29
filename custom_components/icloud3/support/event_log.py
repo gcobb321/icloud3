@@ -355,8 +355,6 @@ class EventLog(object):
                     or event_text.startswith(EVLOG_IC3_STAGE_HDR)):
                 this_update_time = dt_util.now().strftime('%a')
                 if Device:
-                    # space = '' if Device.dev_data_battery_level == 100 else ' '
-                    # this_update_time += f",{space}{Device.dev_data_battery_level}%"
                     this_update_time += f",{Device.dev_data_battery_level}%"
 
             else:
@@ -994,7 +992,7 @@ class EventLog(object):
             export_recd     +=  f"\nGeneral Configuration:\n"
             export_recd     +=  f"{SP(4)}{Gb.conf_general}\n"
 
-            for devicename, Device in Gb.Devices_by_devicename.items():
+            for _devicename, Device in Gb.Devices_by_devicename.items():
                 export_recd += (f"{SP(4)}{DOT}{Device.fname_devicename} >\n"
                                 f"{SP(4)}{Device.conf_device}\n")
 
@@ -1003,12 +1001,15 @@ class EventLog(object):
             # for devicename, Device in Gb.Devices_by_devicename.items():
 
             export_recd += f"{'_'*120}\n"
-            export_recd += (f"{fname_devicename}:\n\n")
+            export_recd += (f"{fname_devicename}, {list_to_str(Gb.log_level_devices)}:\n\n")
             export_recd += hdr_recd
 
             el_recds = [el_recd for el_recd in self.event_recds
-                                    if (len(el_recd) == 3
-                                        and el_recd[ELR_DEVICENAME] == devicename)]
+                                    if (len(el_recd) >= 3
+                                        and el_recd[ELR_TEXT].startswith('DistTo') is False
+                                        and el_recd[ELR_TEXT].startswith('Battery') is False
+                                        and (el_recd[ELR_DEVICENAME] in Gb.Devices_by_devicename
+                                            or el_recd[ELR_TEXT].startswith(EVLOG_MONITOR)))]
 
             export_recd += self._export_ic3_event_log_reformat_recds(fname_devicename, el_recds)
 
@@ -1018,26 +1019,10 @@ class EventLog(object):
             export_recd += (f"Startup Events:\n\n")
             export_recd += hdr_recd
 
-            # el_nondevice_recds = [el_recd for el_recd in self.event_recds
-            #                         if el_recd[ELR_DEVICENAME].startswith("*")]
-
-            # el_startup_recds = [el_recd for el_recd in self.event_recds
-            #                         if (len(el_recd) == 3
-            #                             and el_recd[ELR_DEVICENAME] != devicename)]
-
             export_recd += self._export_ic3_event_log_reformat_recds('startup', self.startup_event_recds)
 
-
             #--------------------------------
-            # # Prepare Global '*' records. Reverse the list elements using [::-1] and make a string of the results
-            # export_recd += f"\n\n{'_'*120}\n"
-            # export_recd += (f"Other/Locate Events:\n\n")
-            # export_recd += hdr_recd
-
-            # export_recd += self._export_ic3_event_log_reformat_recds('other', el_nondevice_recds)
-
-            #--------------------------------
-            export_filename = (f"icloud3-event-log_{fname[:3]}-{datetime_for_filename()}.log")
+            export_filename = (f"icloud3-event-log_{datetime_for_filename()}.log")
             export_directory = (f"{Gb.ha_config_directory}/{export_filename}")
             export_directory = export_directory.replace("//", "/")
 
@@ -1083,7 +1068,7 @@ class EventLog(object):
                 # Device Records
                 else:
                     # time = (time + SP(8))[:8]
-                    text = self._reformat_device_recd(log_section, time, text)
+                    text = self._reformat_device_recd(devicename, time, text)
 
                 if text != '':
                     record_str += f"{time}{text}\n"
@@ -1096,16 +1081,15 @@ class EventLog(object):
             return ''
 
 #--------------------------------------------------------------------
-    def _reformat_device_recd(self, log_section, time, text):
-
+    def _reformat_device_recd(self, devicename, time, text):
 
         if text.startswith(EVLOG_UPDATE_START):
-            text = f"Tracking Update ({log_section})" if text[3:] == '' else text[3:]
-            text = f"{SP(5)}{format_header_box(text, indent=12, start_finish='start', evlog_export=True)}"
+            text = f"{SP(5)}{format_header_box(devicename, indent=12, start_finish='start', evlog_export=True)}"
             return text
 
         elif text.startswith(EVLOG_UPDATE_END):
             text = f"{SP(5)}{format_header_box(text[3:], indent=12, start_finish='finish', evlog_export=True)}"
+
             return text
 
         group_char= '' if text.startswith('⡇') else \
@@ -1113,6 +1097,7 @@ class EventLog(object):
                     ''
 
         text = filter_special_chars(text, evlog_export=True)
+        text = text.replace('   → ', '     ⡇   → ')
 
         return f"{SP(4)}{group_char}{text}"
 
@@ -1125,7 +1110,7 @@ class EventLog(object):
         text = text.replace('"', '`')
         text = text.replace("'", "`")
         text = text.replace('~','--')
-        text = text.replace('  →', f'{SP(7)}→')
+        text = text.replace('  →', f'{SP(15)}→')
         text = text.replace('Background','Bkgnd')
         text = text.replace('Geographic','Geo')
         text = text.replace('Significant','Sig')

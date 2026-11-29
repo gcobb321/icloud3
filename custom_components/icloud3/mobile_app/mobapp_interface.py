@@ -176,6 +176,7 @@ def get_entity_registry_mobile_app_devices():
     Gb.mobapp_id_by_mobapp_dname      = {}
     Gb.mobapp_dname_by_mobapp_id      = {}
     Gb.mobapp_id_by_disabled_mobapp_dname = {}
+    Gb.mobapp_fname_by_disabled_mobapp_dname = {}
     Gb.mobapp_dname_by_webhook_id     = {}
     Gb.device_info_by_mobapp_dname    = {}  # [mobapp_fname, raw_model, model, model_display_name]
                                             # ['Gary-iPhone (MobApp), iPhone15,2', 'iPhone', 'iPhone 14 Pro']
@@ -235,10 +236,37 @@ def get_entity_registry_mobile_app_devices():
             # instead of not found. They are not in the config_flow selection list.
             if dev_trkr_entity.disabled_by:
                 Gb.mobapp_id_by_disabled_mobapp_dname[mobapp_dname] = device_id
-                mobapp_log['result'] = ( 'SKIPPED - The device_tracker entity is disabled in HA, '
-                                        'not in the MobApp selection list')
+
+                # disabled_by='device' - The entity is disabled because its HA device is
+                # disabled (Settings > Devices). The device's disabled_by says who did it
+                # (user, integration, config_entry). The config entry itself is not disabled.
+                device_disabled_by = None
+                device_reg_data    = None
+                try:
+                    device_reg_data = device_registry.async_get(device_id)
+                    if device_reg_data and device_reg_data.disabled_by:
+                        device_disabled_by = str(device_reg_data.disabled_by)
+                    if _is_mobapp_rawdata_logged():
+                        mobapp_log['device_reg'] = (_device_reg_log_fields(device_reg_data)
+                                                        or 'NOT FOUND in the HA Device Registry')
+                except Exception as err:
+                    log_exception(err)
+
+                # A disabled entity has no state (no friendly_name attribute). Use the same
+                # names as an enabled device, without the state.
+                Gb.mobapp_fname_by_disabled_mobapp_dname[mobapp_dname] = (
+                                (device_reg_data and device_reg_data.name_by_user)
+                                or dev_trkr_entity.name
+                                or dev_trkr_entity.original_name
+                                or (device_reg_data and device_reg_data.name)
+                                or mobapp_dname)
+
+                disabled_msg = (f"Entity disabled by-{dev_trkr_entity.disabled_by}"
+                                f"{f', Device disabled by-{device_disabled_by}' if device_disabled_by else ''}")
+                mobapp_log['result'] = ( f'SKIPPED - The device_tracker entity is disabled in HA '
+                                        f'({disabled_msg}), not in the MobApp selection list')
                 info_summary[dev_trkr_entity.entity_id] = \
-                        f"SKIPPED - Disabled in HA ({dev_trkr_entity.disabled_by})"
+                        f"{dev_trkr_entity.original_name}, SKIPPED - Disabled in HA ({disabled_msg})"
                 log_mobapp_rawdata(log_title, mobapp_log)
                 continue
 

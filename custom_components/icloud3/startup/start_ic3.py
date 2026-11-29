@@ -2751,7 +2751,9 @@ def setup_tracked_devices_for_mobapp():
                 Device.status_msg[CONF_MOBILE_APP_DEVICE] = ERR_UNKNOWN
                 Device.set_button_prefix_icon(YELLOW_WARNING)
                 match_log[devicename] += ( f"NOT FOUND, MobApp device_trackers-"
-                                            f"{list(Gb.mobapp_id_by_mobapp_dname.keys())}")
+                                            f"{list(Gb.mobapp_id_by_mobapp_dname.keys())}, "
+                                            f"Disabled in HA-"
+                                            f"{list(Gb.mobapp_id_by_disabled_mobapp_dname.keys())}")
 
         else:
             mobapp_dname = _scan_for_for_mobapp_device( devicename, Device, conf_mobapp_dname)
@@ -2762,12 +2764,22 @@ def setup_tracked_devices_for_mobapp():
             else:
                 match_log[devicename] += ( f"ScanFor NOT MATCHED (none or more than one), "
                                             f"MobApp device_trackers-"
-                                            f"{list(Gb.mobapp_id_by_mobapp_dname.keys())}")
+                                            f"{list(Gb.mobapp_id_by_mobapp_dname.keys())}, "
+                                            f"Disabled in HA-"
+                                            f"{list(Gb.mobapp_id_by_disabled_mobapp_dname.keys())}")
                 # _scan_for_for_mobapp_device posted the 'ScanFor Device Failed' repair issue
                 Device.status_msg[CONF_MOBILE_APP_DEVICE] = ERR_UNKNOWN
                 Device.set_button_prefix_icon(YELLOW_WARNING)
 
         if repair_issue:
+            # The configured device_tracker may have been renamed and the new one is disabled
+            disabled_msg = ''
+            if Gb.mobapp_id_by_disabled_mobapp_dname:
+                disabled_msg = (f"{CRLF_DOT}Disabled in HA-"
+                                f"{list_to_str(list(Gb.mobapp_id_by_disabled_mobapp_dname.keys()))}"
+                                f'{CRLF}{CRLF}A disabled Mobile App device must be enabled on '
+                                f'the HA Settings > Devices screen before it can be selected.')
+
             post_config_error(
                 Source      = Device,
                 source_name = Device.fname,
@@ -2775,7 +2787,8 @@ def setup_tracked_devices_for_mobapp():
                 error_item  = conf_mobapp_dname,
                 message     = ( 'The Mobile App device assigned to the iCloud3 Device could not be found '
                                 'in the HA Entity Registry. Verify that the Mobile App device '
-                                'is configured and was selected for this iCloud3 Device.'),
+                                'is configured and was selected for this iCloud3 Device.'
+                                f'{disabled_msg}'),
                 details     = ( f"{CRLF_DOT}{Device.fname_devicename} > MobApp: {conf_mobapp_dname}"),
                 repair_step = 'update_device')
 
@@ -3034,6 +3047,19 @@ def _scan_for_for_mobapp_device(devicename, Device, conf_mobapp_dname):
         if is_empty(matched_mobapp_devices):
             matched_mobapp_devices = disabled_mobapp_devices or ['No Devices']
 
+        # List all of the disabled device_trackers, not just the ones starting with the
+        # ScanFor name. The one for this device may have a different name (device_tracker.iphone)
+        # and can not be selected until it is enabled.
+        other_disabled_mobapp_devices = [mobapp_dname
+                    for mobapp_dname in Gb.mobapp_id_by_disabled_mobapp_dname.keys()
+                    if mobapp_dname.startswith(scanfor_mobapp_dname) is False]
+        disabled_msg = ''
+        if other_disabled_mobapp_devices:
+            disabled_msg = (f"{CRLF_DOT}Disabled in HA (not scanned)-"
+                            f"{list_to_str(other_disabled_mobapp_devices)}"
+                            f'{CRLF}{CRLF}A disabled Mobile App device must be enabled on '
+                            f'the HA Settings > Devices screen before it can be used.')
+
         post_config_error(
                 Source      = Device,
                 source_name = Device.fname,
@@ -3044,6 +3070,7 @@ def _scan_for_for_mobapp_device(devicename, Device, conf_mobapp_dname):
                                 f'starting with the Device name ({scanfor_mobapp_dname}_xxx). '
                                 f'No devices or more than one device was found. '
                                 f"{CRLF_DOT}Found-{list_to_str(matched_mobapp_devices)}"
+                                f"{disabled_msg}"
                                 f'{CRLF}{CRLF}The actual device to be used needs to be selected '
                                 f'instead of scanning for a device.'),
                 details     = ( f"{CRLF_DOT}{Device.fname_devicename} > MobApp: {conf_mobapp_dname}"),

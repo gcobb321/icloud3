@@ -9,8 +9,8 @@
 #                        This service will send a message to the selected device
 #
 #<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
-VERSION                         = '3.8.1'
-VERSION_BETA                    = ''
+VERSION                         = '3.8.2'
+VERSION_BETA                    = '1'
 #-----------------------------------------
 DOMAIN                          = 'icloud3'
 PLATFORMS                       = ['sensor', 'device_tracker', 'button', 'text']

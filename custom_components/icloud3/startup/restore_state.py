@@ -82,6 +82,7 @@ def build_initial_restore_state_file_structure():
     log_info_msg(f"Creating iCloud3 Restore State File - {Gb.icloud3_restore_state_filename}")
     Gb.restore_state_file_data = RESTORE_STATE_FILE.copy()
     Gb.restore_state_profile = Gb.restore_state_file_data['profile']
+    Gb.restore_state_other_items = Gb.restore_state_file_data.get('other_items', {})
     Gb.restore_state_apple_accts = Gb.restore_state_file_data.get('apple_accts', {})
     Gb.restore_state_devices = Gb.restore_state_file_data['devices']
 
@@ -106,8 +107,11 @@ def read_icloud3_restore_state_file():
             return False
 
         Gb.restore_state_profile     = Gb.restore_state_file_data['profile']
+        Gb.restore_state_other_items = Gb.restore_state_file_data.get('other_items', {})
         Gb.restore_state_apple_accts = Gb.restore_state_file_data.get('apple_accts', {})
         Gb.restore_state_devices     = Gb.restore_state_file_data['devices']
+
+        restore_other_items()
 
         # The sensors here are used in sensor.py to set the device's last sensor state values when
         # the sensors are being set up. They are not related to the Device.sensors{} and the
@@ -146,10 +150,21 @@ def write_icloud3_restore_state_file():
     '''
 
     update_restore_state_profile_data()
-    Gb.restore_state_file_data['profile'] = Gb.restore_state_profile
+    update_restore_state_other_items_data()
     update_restore_state_apple_accts_data()
-    Gb.restore_state_file_data['apple_accts'] = Gb.restore_state_apple_accts
-    Gb.restore_state_file_data['devices'] = Gb.restore_state_devices
+
+    # Rebuild the file data so the sections are written in this order. 'other_items'
+    # is added after 'devices' when it is not in a file written by an older version.
+    # Any other sections in the file are kept after them.
+    restore_state_file_data = {
+        'profile':     Gb.restore_state_profile,
+        'other_items': Gb.restore_state_other_items,
+        'apple_accts': Gb.restore_state_apple_accts,
+        'devices':     Gb.restore_state_devices, }
+    for section, section_data in Gb.restore_state_file_data.items():
+        if section not in restore_state_file_data:
+            restore_state_file_data[section] = section_data
+    Gb.restore_state_file_data = restore_state_file_data
 
     Gb.restore_state_commit_cnt += 1
     if Gb.restore_state_commit_time == 0:
@@ -166,6 +181,23 @@ def update_restore_state_profile_data():
     Gb.restore_state_profile['version_evlog'] = Gb.version_evlog
     Gb.restore_state_profile['version_hacs']  = Gb.version_hacs
     Gb.restore_state_profile['last_update']   = datetime_now()
+
+#--------------------------------------------------------------------
+def update_restore_state_other_items_data():
+    '''
+    Save non-configuration items that are kept across HA and iCloud3 restarts
+    '''
+    Gb.restore_state_other_items['is_evlog_trk_monitors_displayed'] = \
+                                        Gb.is_evlog_trk_monitors_displayed
+
+#--------------------------------------------------------------------
+def restore_other_items():
+    '''
+    Restore the non-configuration items saved in the 'other_items' section.
+    This runs in Stage 2, after iCloud3.__init__ has reset them.
+    '''
+    Gb.is_evlog_trk_monitors_displayed = \
+            Gb.restore_state_other_items.get('is_evlog_trk_monitors_displayed', False)
 
 #--------------------------------------------------------------------
 def update_restore_state_apple_accts_data():

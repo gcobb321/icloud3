@@ -154,6 +154,33 @@ class _IPv4OnlyAdapter(adapters.HTTPAdapter):
 # PYICLOUD SESSION
 #
 #<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
+# Short response code descriptions for the EvLog RawData Traffic msg, kept short so
+# the msg fits on one line. HTTP_RESPONSE_CODES is used for codes not listed.
+#   RAWDATA_ENDPOINT_CODES - Depends on the endpoint, Key = (endpoint, code)
+#       signin/complete 409 - Password accepted, the 2FA challenge was started
+#       securitycode 400    - Wrong Auth Code (-21669)
+#       2sv/trust 204       - Session trusted after the Auth Code was accepted
+RAWDATA_ENDPOINT_CODES = {
+        ('complete', 409):     'Need Code',
+        ('securitycode', 204): 'Accepted',
+        ('securitycode', 400): 'Bad Code',
+        ('trust', 204):        'Trusted',
+}
+RAWDATA_CODES = {
+        200: 'OK',
+        202: 'Accepted',
+        204: 'OK',
+        400: 'Rejected',
+        401: 'Bad Password',
+        403: 'Denied',
+        409: 'Need Code',
+        421: 'Reauth',
+        423: 'Throttled',
+        450: 'Reauth',
+        500: 'Server Error',
+        503: 'Refused',
+}
+
 class iCloudSession(Session):
     '''iCloud session.'''
 
@@ -325,6 +352,7 @@ class iCloudSession(Session):
 
             self.response_code = 403.9
             self.response_ok   = False
+            self._post_apple_rawdata(url, code_desc='SSL Error')
 
             post_error_msg( f"iCloud3 Error > An SSL error occurred connecting to Apple Servers, "
                             f"You may not be authorized access > "
@@ -354,6 +382,7 @@ class iCloudSession(Session):
 
             self.response_code = 104.9
             self.response_ok   = False
+            self._post_apple_rawdata(url, f" ({type(err).__name__})", code_desc='No Connection')
 
             # Err may be a long message with url parameters and python object info. If so, remove it
             err_msg = str(err)
@@ -384,19 +413,21 @@ class iCloudSession(Session):
         # _log(f"{self.data=}")
 
         # A 400 is used by Apple for several errors (signin/init -900007, wrong auth code
-        # -21669). Show Apple's serviceError code so the cause is in the log line
-        endpoint = url.split('/')[-1].split('?')[0]
+        # -21669). Show Apple's serviceError code so the cause is in the log line.
+        # A 409 on signin/complete is the 2FA challenge, show the authType (hsa2)
         service_error = ''
         if response.ok is False:
             try:
-                service_error = f" ({data['serviceErrors'][0]['code']})"
+                # Apple uses 'serviceErrors' or 'service_errors' (verify/trusteddevice/securitycode)
+                service_errors = data.get('serviceErrors') or data.get('service_errors')
+                service_error = f" ({service_errors[0]['code']})"
             except Exception:
-                pass
-        post_rawdata(self.AppleAcct.apple_id,
-                    f"{self.AppleAcct.apple_user} > AppleAcct, "
-                    f"{endpoint[:1].upper()}{endpoint[1:]}, "
-                    f"Code-{self.response_code}{service_error}, "
-                    f"{HTTP_RESPONSE_CODES.get(self.response_code, 'Unknown')}")
+                try:
+                    if self.response_code == 409 and data.get('authType'):
+                        service_error = f" ({data['authType']})"
+                except Exception:
+                    pass
+        self._post_apple_rawdata(url, service_error)
 
         # Validating the apple_id/password, code=409 is valid, code=401 is invalid
         if (url.startswith(APPLE_SERVER_ENDPOINT['auth_url'])
@@ -501,6 +532,33 @@ class iCloudSession(Session):
         return data
 
     #--------------------------------------------------------------------
+    def _post_apple_rawdata(self, url, service_error='', code_desc=None):
+        '''
+        Post the Apple request msg in the EvLog RawData Traffic
+
+            •• Apple. > gco**1**21@, RefreshClient, Code-450, Reauth
+            •• Apple. > gco**1**21@, Phone, Code-423 (-22981), Locked
+
+        service_error - Apple's serviceError code, the 409 authType or the request
+            exception name, ' (-21669)'
+        code_desc - Used for the iCloud3 request error codes (104.9, 403.9) that are not
+            in HTTP_RESPONSE_CODES
+        '''
+        try:
+            endpoint = url.split('/')[-1].split('?')[0]
+            if code_desc is None:
+                code_desc = (RAWDATA_ENDPOINT_CODES.get((endpoint.lower(), self.response_code))
+                            or RAWDATA_CODES.get(self.response_code)
+                            or HTTP_RESPONSE_CODES.get(self.response_code, 'Unknown'))
+            post_rawdata(self.AppleAcct.apple_id,
+                        f"Apple. > {self.AppleAcct.apple_user}, "
+                        f"{endpoint[:1].upper()}{endpoint[1:]}, "
+                        f"Code-{self.response_code}{service_error}, "
+                        f"{code_desc}")
+        except Exception as err:
+            log_exception(err)
+
+    #--------------------------------------------------------------------
     def _is_test_acct_locked(self, url):
         '''
         TEST CODE - TEST.ACCT_LOCKED_USERNAME is this Apple Acct and this is the Password
@@ -551,7 +609,8 @@ class iCloudSession(Session):
             if isinstance(data, dict) is False:
                 return
 
-            for service_error in data.get('serviceErrors', []):
+            # Apple uses 'serviceErrors' or 'service_errors' (verify/trusteddevice/securitycode)
+            for service_error in (data.get('serviceErrors') or data.get('service_errors') or []):
                 if (str(service_error.get('code')) == '-20209'
                         or 'locked' in str(service_error.get('message', '')).lower()):
                     self.AppleAcct.account_locked = True

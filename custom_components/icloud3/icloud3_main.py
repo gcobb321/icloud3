@@ -109,6 +109,7 @@ class iCloud3:
         Gb.icloud_acct_error_cnt           = 0
         Gb.authentication_error_retry_secs = HIGH_INTEGER
         Gb.is_evlog_trk_monitors_displayed = False
+        _log(f'{Gb.is_evlog_trk_monitors_displayed=}')
         Gb.any_device_was_updated_reason   = ''
         Gb.is_icloud3_startup_inprocess    = False
         Gb.was_icloud3_restart_requested   = False

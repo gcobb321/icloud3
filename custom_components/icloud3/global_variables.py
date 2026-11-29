@@ -59,9 +59,10 @@ class GlobalVariables(object):
     '''
 
     # Fixed variables set during iCloud3 loading that will not change
+    # Betas are '3.8.2-b1', the same as the manifest version and the GitHub tag (v3.8.2-b1)
     if VERSION_BETA:
-        version                     = f"{VERSION}-beta.{VERSION_BETA}"
-        version_beta                = f"-beta.{VERSION_BETA}"
+        version                     = f"{VERSION}-b{VERSION_BETA}"
+        version_beta                = f"-b{VERSION_BETA}"
     else:
         version                     = VERSION
         version_beta                = ''
@@ -287,7 +288,8 @@ class GlobalVariables(object):
     # From HA Entity Registry - mobapp_interface.get_entity_registry_mobile_app_devices
     mobapp_id_by_mobapp_dname       = {}
     mobapp_dname_by_mobapp_id       = {}
-    mobapp_id_by_disabled_mobapp_dname = {}   # Disabled device_trackers, not in the selection list
+    mobapp_id_by_disabled_mobapp_dname = {}   # MobApp devices that are Disabled in HA
+    mobapp_fname_by_disabled_mobapp_dname = {}  # Friendly name of disabled devices (no state, so from the registries)
     mobapp_dname_by_webhook_id      = {}      # mobile_app config entry webhook_id, used for notify
     disabled_sensors_by_mobapp_dname = {}     # {mobapp_dname: {'battery_level': sensor entity_id disabled in HA}}
     mobapp_dnames_watchos           = []      # watchOS app, no last_update_trigger sensor or notify service
@@ -446,6 +448,7 @@ class GlobalVariables(object):
     restore_state_commit_cnt  = 0               # Set a callback timmer to commit te changes to the restore_state file
     restore_state_file_data   = {}
     restore_state_profile     = {}
+    restore_state_other_items = {}              # Non-config items kept across restarts (EvLog Show RawData, etc.)
     restore_state_devices     = {}
 
     # This stores the type of configuration parameter change done in the config_flow module

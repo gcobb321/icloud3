@@ -349,7 +349,7 @@ def is_entity_disabled_by_device(entity_id):
     entity_reg   = er.async_get(Gb.hass)
     entity_data = entity_reg.async_get(entity_id)
 
-    if entity_data and entity_data.disabled_by == er.EntityEntryDisabler.DEVICE:
+    if entity_data and entity_data.disabled_by == er.RegistryEntryDisabler.DEVICE:
         # Entity is disabled because its device is disabled
         pass
 

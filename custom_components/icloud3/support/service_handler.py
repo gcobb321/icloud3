@@ -26,6 +26,7 @@ from ..utils.time_util  import (secs_to_time, time_str_to_secs, datetime_now, se
 from ..mobile_app        import mobapp_interface
 from ..startup           import config_file
 from ..startup           import start_ic3
+from ..startup           import restore_state
 from ..support           import test_controls as TEST
 from ..tracking          import determine_interval as det_interval
 
@@ -473,6 +474,7 @@ def handle_action_log_level(action_option, change_conf_log_level=True):
     # Show/Hide Apple Device RawData Traffic
     if instr(action_option, 'monitor'):
         Gb.is_evlog_trk_monitors_displayed = not Gb.is_evlog_trk_monitors_displayed
+        restore_state.write_icloud3_restore_state_file()
         return
 
     new_is_log_level_debug   = Gb.is_log_level_debug

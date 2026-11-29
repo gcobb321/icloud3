@@ -281,7 +281,7 @@ async def start_icloud3_on_init_load_only():
         await start_ic3.update_lovelace_resource_event_log_js_entry()
 
         Gb.EvLog.display_user_message("Registering Services")
-        Gb.EvLog.post_event('Seting up iCloud3 Actions/Services')
+        Gb.EvLog.post_event('Setting up iCloud3 Actions/Services')
         Gb.hass.async_add_executor_job(register_icloud3_services)
 
         if TEST.COUNT_LINES_OF_CODE:

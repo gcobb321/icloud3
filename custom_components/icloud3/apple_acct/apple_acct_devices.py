@@ -405,41 +405,51 @@ class iCloud_AppleAcctDevices():
                 elif AADev.location_secs > 0:
                     post_event(Device.devicename, event_msg)
 
-                self.post_device_rawdata_msg(AADev, requested_by_devicename)
+                self.post_device_rawdata_msg(AADev, requested_by_devicename=requested_by_devicename)
 
         except Exception as err:
             log_exception(err)
 
 #----------------------------------------------------------------------------
-    def post_device_rawdata_msg(self, AADev, requested_by_devicename=None):
+    def post_device_rawdata_msg(self, AADev, requested_by_devicename=None, force_display=False):
+        '''
+        Post the iCloud location data traffic msg (◦◦ iCloud > ...)
+
+
+        '''
         try:
+            if (AADev.device_status_code != 200
+                    or AADev.ic3_devicename == ''
+                    or force_display is True):
+                add_to_evlog = True
+            elif AADev.device_data[LOCATION].get('isOld', True) is False:
+                add_to_evlog = False
+
             requested_by_star = '*' if requested_by_devicename == AADev.ic3_devicename else ''
             location_data = AADev.device_data[LOCATION]
-            fname         = AADev.Device.fname if AADev.Device else AADev.dname
-
-            dev_type_name = DEVICE_TYPE_NAME(AADev.device_type).split('-')[0][:6]
-            dev_type_name = '' if instr(fname, dev_type_name) else f", {dev_type_name}"
+            if AADev.Device:
+                fname = AADev.Device.fname
+                dev_type_name = DEVICE_TYPE_NAME(AADev.device_type).split('-')[0][:6]
+                if instr(fname, dev_type_name) is False:
+                    fname += f", {dev_type_name}"
+            else:
+                fname = AADev.dname
 
             if is_empty(location_data) or location_data['timestamp'] == 0:
-                loc_msg = f"⚠️ No Location Data, "
+                loc_msg = f"No Location Data, "
             else:
                 loc_msg = ( f"{AADev.loc_time_gps} "
-                            f"({format_age(AADev.location_secs, smh_abbrev=True)})")
-                if location_data.get('isOld'):
-                    loc_msg += " ⚠️ "
-                else:
-                    loc_msg += f", {AADev.battery_level}%"
+                            f"({format_age(AADev.location_secs, smh_abbrev=True)}), ")
 
-            if AADev.device_status_code == 200:
-                status_msg = ''
+            data_msg = (f"iCloud > {fname}, "
+                        f"{loc_msg}, "
+                        f"{DEVICE_STATUS_CODES.get(
+                                AADev.device_status_code, AADev.device_status_code)}")
+
+            if add_to_evlog:
+                post_rawdata(AADev.ic3_devicename, data_msg)
             else:
-                status_msg = DEVICE_STATUS_CODES.get(
-                                AADev.device_status_code, AADev.device_status_code)
-
-            post_rawdata(AADev.ic3_devicename,
-                        f"{fname}{requested_by_star}{dev_type_name} > iCloud, "
-                        f"{loc_msg} "
-                        f"{status_msg}")
+                log_info_msg(data_msg)
 
         except Exception as err:
             log_exception(err)

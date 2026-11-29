@@ -29,9 +29,9 @@ from ..const            import (ICLOUD3, DOMAIN,
 from ..const_config     import (INTERVAL, CONF_APPLE_ACCT, CONF_IC3_DEVICENAME, CONF_FNAME,
                                 CONF_LOG_LEVEL, CONF_PASSWORD, CONF_APPLE_ACCT, CONF_DEVICES,
                                 CONF_APPLE_ACCOUNTS, INFO, )
-from ..const_char       import (GEAR_ICON, YELLOW_WARNING, SNOW_FLAKE, CRLF, CRLF_DOT, CRLF_HDOT,
+from ..const_char       import (CRLF, CRLF_DOT, CRLF_HDOT, DOT, DOT_DOT, HDOT, HDOT_HDOT,
                                 RARROW, NL, NL3, NL4, NLSP4, NL3U, NL3D, NL3_DATA, NL4_DATA, NBSP,
-                                NBSP2, NBSP3, NBSP4, NBSP5, NBSP6, DOT, HDOT, CRLF_INDENT, LINK,
+                                NBSP2, NBSP3, NBSP4, NBSP5, NBSP6, CRLF_INDENT, LINK,
                                 DASH_50, DASH_DOTTED_50, TAB_11, RED_ALERT, RED_STOP, RED_CIRCLE,
                                 GREEN_ALERT, CIRCLE_STAR, )
 from ..const_more_info      import more_info_text
@@ -103,7 +103,9 @@ def post_event(devicename_or_Device, event_msg='+'):
 
     Gb.EvLog.post_event(devicename, event_msg)
 
-    if len(event_msg) <= 3:
+    # Apple/MobApp rwdata item or very short recd
+    if (event_msg[3:5] in [DOT_DOT, HDOT_HDOT]
+            or len(event_msg) <= 3):
         return
 
     event_msg = filter_special_chars(event_msg)
@@ -352,11 +354,9 @@ def post_rawdata(source, event_msg):
             and source not in Gb.log_level_devices):
             return
 
-    # dot = '— ' if instr(event_msg, '@') else HDOT
-    # dot = '~ ' if instr(event_msg, '@') else HDOT
-    dot = RARROW if instr(event_msg, '@') else HDOT
-    # dot = DOT if instr(event_msg, '@') else HDOT
-    post_event(f"{EVLOG_MONITOR}{dot}{event_msg}")
+    dot = DOT_DOT
+    post_event(f"{EVLOG_MONITOR}{dot} {event_msg}")
+    log_info_msg(f"{dot} {event_msg}")
 
 #-------------------------------------------------------------------------------------------
 def refresh_event_log(devicename='', show_one_screen=False):
@@ -579,10 +579,11 @@ def all_alerts_by_alert_key():
                         if alert_key.startswith(f"{ALERT_CRITICAL}^")})
 
     for AppleAcct in Gb.AppleAccts:
-        alerts.update(dict_sort(AppleAcct.alerts_by_alert_key))
+        # getattr: an AppleAcct that failed partway through __init__ is still in Gb.AppleAccts (#744)
+        alerts.update(dict_sort(getattr(AppleAcct, 'alerts_by_alert_key', {})))
 
     for Device in Gb.Devices:
-        alerts.update(dict_sort(Device.alerts_by_alert_key))
+        alerts.update(dict_sort(getattr(Device, 'alerts_by_alert_key', {})))
 
     alerts.update(dict_sort(Gb.alerts_by_alert_key))
 

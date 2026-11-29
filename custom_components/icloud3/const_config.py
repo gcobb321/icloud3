@@ -525,6 +525,7 @@ RESTORE_STATE_FILE = {
         CF_PROFILE : {
                 CONF_VERSION: 0,
                 LAST_UPDATE: DATETIME_ZERO, },
+        'other_items': {},
         CF_DEVICES: {},
 }
 
