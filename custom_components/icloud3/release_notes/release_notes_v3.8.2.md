@@ -1,4 +1,4 @@
-## 🍎 iCloud3 v3.8.2-b1 (11/29/2026)
+## 🍎 iCloud3 v3.8.2 (11/30/2026)
 
 ### 🎉 New and Improved Items
 1. **Event Log > Apple Account Traffic** - All data requests and errors are now posted to the Event Log as a hidden item and only visible when _Action > Show Apple Rawdata Traffic_ is selected. Exporting the Event Log includes these records and can be used to help troubleshoot problems related to Apple accounts without turning on Rawdata logging.

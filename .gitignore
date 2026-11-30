@@ -1,0 +1,7 @@
+# Python bytecode (created when HA runs the integration)
+__pycache__/
+*.pyc
+
+# Working notes kept in the dev copy but never released
+custom_components/icloud3/release_notes/claude_notes.md
+custom_components/icloud3/release_notes/*_v3.md
