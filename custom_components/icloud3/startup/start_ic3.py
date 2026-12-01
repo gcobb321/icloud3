@@ -550,11 +550,6 @@ def ha_stopping(dummy_parameter):
     Gb.EvLog.display_user_message("HA Shutting Down")
 
 #------------------------------------------------------------------------------
-# UNUSED (10/31/2026) - not called anywhere. Commented out, delete after v3.8.0
-# def ha_restart(dummp_parameter):
-#     Gb.hass.services.call("homeassistant", "restart")
-
-#------------------------------------------------------------------------------
 #
 #   SET THE GLOBAL DATA SOURCES
 #
@@ -784,11 +779,6 @@ def set_zone_display_as():
 #   'reinitialize_config_parameters' is run in device_tracker.start_icloud3 when iCloud3
 #   starts or is restarted before the config_ic3.yaml parameter file is processed
 #
-#------------------------------------------------------------------------------
-# UNUSED (10/31/2026) - not called anywhere. Commented out, delete after v3.8.0
-# def load_ha_config_parameters(ha_config_yaml_and_defaults):
-#     Gb.config_parm_initial_load = {k:v for k, v in ha_config_yaml_and_defaults.items()}
-#     reinitialize_config_parameters()
 
 def reinitialize_config_parameters():
     Gb.config_parm = Gb.config_parm_initial_load.copy()
@@ -1218,15 +1208,6 @@ def create_Waze_object():
 #   These fields may be overridden by the routines associated with the
 #   operating mode (icloud, mobapp)
 #
-#------------------------------------------------------------------------------
-# UNUSED (10/31/2026) - not called anywhere. Commented out, delete after v3.8.0
-# def setup_validate_apple_accts_upw():
-#     return
-
-#     if Gb.ValidateAppleAcctUPW is None:
-#         Gb.ValidateAppleAcctUPW = ValidateAppleAcctUPW()
-#         Gb.upw_valid_by_apple_id = {}
-#         Gb.upw_code_by_apple_id = {}
 
 #------------------------------------------------------------------------------
 def create_Devices_object():
@@ -3079,23 +3060,6 @@ def _scan_for_for_mobapp_device(devicename, Device, conf_mobapp_dname):
     return None
 
 #--------------------------------------------------------------------
-# UNUSED (10/31/2026) - not called anywhere. Commented out, delete after v3.8.0
-# def log_debug_stage_4_results():
-
-#     # if Gb.is_log_level_debug:
-#     #     log_debug_msg(f"{Gb.Devices=}")
-#     #     log_debug_msg(f"{Gb.Devices_by_devicename=}")
-#     #     log_debug_msg(f"{Gb.conf_devicenames=}")
-#     #     log_debug_msg(f"{Gb.conf_icloud_dnames=}")
-#     #     self.devices_not_set_up          = []
-#     #     self.device_id_by_aadev_dname   = {}       # Example: {'Gary-iPhone': 'n6ofM9CX4j...'}
-#     #     self.aadev_dname_by_device_id   = {}       # Example: {'n6ofM9CX4j...': 'Gary-iPhone14'}
-#     #     self.device_info_by_aadev_dname = {}       # Example: {'Gary-iPhone': 'Gary-iPhone (iPhone 14 Pro (iPhone15,2)'}
-#     #     self.device_model_info_by_aadev_dname  = {}       # {'Gary-iPhone': [raw_model,model,model_display_name]}
-#     #     self.dup_icloud_dname_cnt
-#     return
-
-#--------------------------------------------------------------------
 def set_devices_verified_status():
     '''
     Cycle thru the Devices and set verified status based on data sources
@@ -3480,24 +3444,3 @@ def display_platform_operating_mode_msg():
                 "configuration parameters in the HA `configuration.yaml` file.")
 
     post_event(alert_msg)
-
-#------------------------------------------------------------------------------
-# UNUSED (10/31/2026) - not called anywhere. Commented out, delete after v3.8.0
-# def post_restart_icloud3_complete_msg():
-#     post_event(f"{EVLOG_ATTENTION}Initializing {Gb.icloud3_version_msg} > Complete")
-
-#     Gb.EvLog.update_event_log_display("")
-
-#------------------------------------------------------------------------------
-# UNUSED (10/31/2026) - not called anywhere. Commented out, delete after v3.8.0
-# def dump_gb_dictionaries_to_icloud_log():
-#     pass
-
-#     Gb.startup_lists['Gb.Devices_by_devicename_tracked']   = Gb.Devices_by_devicename_tracked
-#     Gb.startup_lists['Gb.Devices_by_devicename_monitored'] = Gb.Devices_by_devicename_monitored
-#     Gb.startup_lists['Gb.devicenames_by_mobapp_dname']  = Gb.devicenames_by_mobapp_dname
-#     Gb.startup_lists['Gb.mobile_app_device_fnames']  = Gb.mobile_app_device_fnames
-#     Gb.startup_lists['Gb.mobapp_fnames_by_mobapp_id'] = Gb.mobapp_fnames_by_mobapp_id
-#     Gb.startup_lists['Gb.mobapp_ids_by_mobapp_fname'] = Gb.mobapp_ids_by_mobapp_fname
-#     Gb.startup_lists['Gb.mobapp_fnames_disabled']    = Gb.mobapp_fnames_disabled
-#     Gb.startup_lists['Gb.model_display_name_by_raw_model']    = Gb.model_display_name_by_raw_model

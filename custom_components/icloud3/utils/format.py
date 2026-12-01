@@ -54,3 +54,4 @@ def icon_box(zone):
 #--------------------------------------------------------------------
 def icon_box_outline(zone):
     return f"{icon_box(zone)}-outline"
+

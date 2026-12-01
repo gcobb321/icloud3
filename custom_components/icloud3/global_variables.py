@@ -308,8 +308,6 @@ class GlobalVariables(object):
     MobileApp_data                  = {}  # data dict from hass.data['mobile_app']
     MobileApp_device_fnames         = []  # fname = name_by_user or name in mobile_app device entry
     MobileApp_fnames_x_mobapp_id    = {}  # All mobapp_fnames by mobapp_deviceid (both ways)
-    # UNUSED (11/01/2026) - replaced by mobapp_fnames_disabled, delete after v3.8.0
-    # MobileApp_fnames_disabled       = []
 
     Zones                           = []  # Zones object list
     Zones_by_zone                   = {}  # Zone object by zone name for HA Zones and iC3 Pseudo Zones

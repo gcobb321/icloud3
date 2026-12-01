@@ -501,3 +501,4 @@ SENSOR_TYPE_RECORDER_EXCLUDE_ATTRS = {
                         'update_time', 'apple_account', 'device', 'general', 'operational', 'startup',
                         ]
 }
+

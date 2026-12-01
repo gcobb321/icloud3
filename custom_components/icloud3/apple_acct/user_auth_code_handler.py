@@ -479,3 +479,4 @@ def _cancel_ha_reauth_request():
 
     except Exception as err:
         log_exception(err)
+

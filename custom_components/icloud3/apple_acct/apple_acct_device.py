@@ -179,23 +179,6 @@ class iCloud_AppleAcctDevice():
     def family_share_device(self):
         return self.device_data['fmlyShare']
 
-#......................................................................
-    # UNUSED (10/31/2026) - not called anywhere. Commented out, delete after v3.8.0
-    # def _find_conf_device_devicename(self, field, field_value):
-    #     '''
-    #     Cycle through the conf_devices and return the ic3_devicename that matches
-    #     the requested field/field_value
-    #     '''
-
-    #     idx = -1
-    #     for conf_device in Gb.conf_devices:
-    #         idx += 1
-    #         if (conf_device[CONF_APPLE_ACCT] == self.AppleAcct.apple_id
-    #                 and conf_device[field] == field_value):
-    #             return conf_device[CONF_IC3_DEVICENAME], idx
-
-    #     return '', -1
-
 #----------------------------------------------------------------------
     @staticmethod
     def _remove_special_chars(name):

@@ -1011,14 +1011,3 @@ class OptionsFlow_AppleAccount_Steps:
         for tracked_device_msg in config_file.verify_apple_accts_have_tracked_device(
                                                                 changed_devicename=''):
             log_info_msg(f"Import Apple Devices > {tracked_device_msg}")
-
-#--------------------------------------------------------------------
-    # UNUSED (10/31/2026) - not called anywhere. Commented out, delete after v3.8.0
-    # def _unpack_ui_import_apple_devices(self, user_input):
-    #     if user_input is None: return None
-
-    #     user_input = utils_cf.option_text_to_parm(user_input,
-    #                                                 'account_selected',
-    #                                                 self.apple_acct_items_by_apple_id)
-
-    #     return user_input

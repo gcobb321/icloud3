@@ -380,51 +380,6 @@ def log_sensors_added_deleted(activity, devicename, sensors_list=None):
 #    CONFIG_FLOW - CREATE SENSORS OBJECTS FROM ON SENSORS UPDATE
 #
 #<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
-# UNUSED (10/31/2026) - not called anywhere. Commented out, delete after v3.8.0
-# def create_tracked_device_sensors(devicename, conf_device, new_sensors_list=None):
-#     '''
-#     Add icloud3 sensors that have been selected via config_flow and
-#     are in the Gb.conf_sensors for each device
-#     '''
-#     if devicename not in Gb.Sensors_by_devicename:
-#         Gb.Sensors_by_devicename[devicename]           = {}
-#         Gb.Sensors_by_devicename_from_zone[devicename] = {}
-
-#     try:
-#         SensorsToAdd = []
-
-#         if new_sensors_list is None:
-#             new_sensors_list = []
-
-#             for sensor_group, sensor_list in Gb.conf_sensors.items():
-#                 if sensor_group == CONF_EXCLUDED_SENSORS:
-#                     continue
-#                 if sensor_group != 'monitored_devices':
-#                     new_sensors_list.extend(sensor_list)
-
-#         # The sensor group is a group of sensors combined under one conf_sensor item
-#         # Build sensors to be created from the the sensor or the sensor's group
-#         sensors_list_set = set(SENSOR_LIST_ALWAYS)
-#         for sensor in new_sensors_list:
-#             if sensor in SENSOR_GROUPS:
-#                 sensors_list_set.update(SENSOR_GROUPS[sensor])
-#             else:
-#                 sensors_list_set.add(sensor)
-
-#         if 'last_zone' in sensors_list_set:
-#             if 'zone' not in Gb.conf_sensors[ZONE]:   sensors_list_set.discard('last_zone')
-#             if 'zone_name' in Gb.conf_sensors[ZONE]:  sensors_list_set.add('last_zone_name')
-#             if 'zone_fname' in Gb.conf_sensors[ZONE]: sensors_list_set.add('last_zone_fname')
-
-#         SensorsToAdd.extend(_create_device_sensors(devicename, conf_device, sensors_list_set))
-#         SensorsToAdd.extend(_create_track_from_zone_sensors(devicename, conf_device, sensors_list_set))
-
-#         return SensorsToAdd
-
-#     except Exception as err:
-#         log_exception(err)
-#         log_msg = (f"►INTERNAL ERROR (UpdtSensorUpdate-{err})")
-#         log_error_msg(log_msg)
 
 #--------------------------------------------------------------------
 def _create_device_sensors(devicename, conf_device, sensors_list):
@@ -504,67 +459,6 @@ def _create_track_from_zone_sensors(devicename, conf_device, sensors_list):
                 SensorsToAdd.append(Sensor)
 
     return SensorsToAdd
-
-#--------------------------------------------------------------------
-# UNUSED (10/31/2026) - not called anywhere. Commented out, delete after v3.8.0
-# def create_monitored_device_sensors(devicename, conf_device, new_sensors_list=None):
-#     '''
-#         Add icloud3 sensors that have been selected via config_flow and
-#         arein the Gb.conf_sensors for each device
-#     '''
-
-#     try:
-#         excluded_sensors = config_file.get_excluded_sensors()
-#         SensorsToAdd = []
-#         if new_sensors_list is None:
-#             new_sensors_list = []
-#             new_sensors_list.extend(Gb.conf_sensors['monitored_devices'])
-
-#         # The sensor group is a group of sensors combined under one conf_sensor item
-#         # Build sensors to be created from the the sensor or the sensor's group
-#         sensors_list_set = set(SENSOR_LIST_ALWAYS)
-#         for sensor in new_sensors_list:
-#             if sensor in SENSOR_GROUPS:
-#                 sensors_list_set.update(SENSOR_GROUPS[sensor])
-#             else:
-#                 sensors_list_set.add(sensor)
-
-#         # Cycle through the sensor definition names in the list of selected sensors,
-#         # Get the Sensor entity name and create the sensor.[ic3_devicename]_[sensor_name] entity
-#         # The sensor_def name is the conf_sensor name set up in the Sensor_definition table.
-#         # The table contains the actual ha Sensor entity name. That permits support for track-from-zone
-#         # suffixes.
-
-#         for sensor in sensors_list_set:
-#             Sensor = None
-
-#             devicename_sensor = f"{devicename}_{sensor}"
-#             if devicename_sensor in excluded_sensors:
-#                 log_info_msg(f"Sensor Entity Excluded (sensor.{devicename_sensor})")
-#                 continue
-
-#             Sensor = _create_sensor_by_type(devicename, sensor, conf_device)
-
-#             if Sensor:
-#                 Gb.Sensors_by_devicename_sensor[devicename_sensor] = Sensor
-#                 Gb.Sensors_by_devicename[devicename][sensor]       = Sensor
-#                 SensorsToAdd.append(Sensor)
-
-#         return SensorsToAdd
-
-#     except Exception as err:
-#         log_exception(err)
-#         log_msg = (f"►INTERNAL ERROR (UpdtSensorUpdate-{err})")
-#         log_error_msg(log_msg)
-
-#--------------------------------------------------------------------
-# UNUSED (10/31/2026) - not called anywhere. Commented out, delete after v3.8.0
-# def _strip_sensor_def_table_item_prefix(sensor):
-#     '''
-#     Remove the prefix for sensor names in the sensor definition table for
-#     the 'track_from_zone (tfz_)  and 'monitor_device` (md_) sensors.
-#     '''
-#     return sensor.replace('tfz_', '').replace('md_', '')
 
 #--------------------------------------------------------------------
 def  _create_sensor_by_type(devicename, sensor, conf_device, from_zone=None):

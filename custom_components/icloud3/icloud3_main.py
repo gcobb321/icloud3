@@ -169,10 +169,6 @@ class iCloud3:
 #   START/RESTART ICLOUD3
 #
 #<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
-    # UNUSED (10/31/2026) - not called anywhere. Commented out, delete after v3.8.0
-    # def start_icloud3(self):
-    #     self.start_icloud3_stage_1_2_3_prep_to_config_device()
-    #     self.start_icloud3_stage_4_5_6_load_aa_device_to_locate()
 
 #--------------------------------------------------------------------
     def start_icloud3_stage_1_2_3_prep_to_config_device(self):
@@ -1507,45 +1503,11 @@ class iCloud3:
         elif general_alert_msg == '' and Gb.EvLog.greenbar_alert_msg:
             clear_greenbar_msg()
 
-#----------------------------------------------------------------------------
-    # UNUSED (10/31/2026) - not called anywhere. Commented out, delete after v3.8.0
-    # def _check_apple_acct_authentication_needed(self):
-
-    #     msg = ""
-    #     for apple_id, AppleAcct in Gb.AppleAcct_by_apple_id.items():
-    #         if AppleAcct.is_reauth_needed:
-    #             msg += (f"Apple Acct > {AppleAcct.account_owner}, "
-    #                     f"Auth Code Needed")
-
-#--------------------------------------------------------------------
-    # UNUSED (10/31/2026) - not called anywhere. Commented out, delete after v3.8.0
-    # def _format_fname_devtype(self, Device):
-    #     try:
-    #         return f"{Device.fname_devtype}"
-    #     except:
-    #         return ''
-
-#--------------------------------------------------------------------
-    # UNUSED (10/31/2026) - not called anywhere. Commented out, delete after v3.8.0
-    # def _wait_if_update_in_process(self, Device=None):
-    #     # An update is in process, must wait until done
-
-    #     wait_cnt = 0
-    #     while self.loop_ctrl_master_update_in_process_flag:
-    #         wait_cnt += 1
-    #         if Device:
-    #             Device.write_ha_sensor_state(INTERVAL, (f"WAIT-{wait_cnt}"))
-
-    #         time.sleep(2)
-
 #<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
 #
 #   Perform tasks on a regular time schedule
 #
 #<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
-    # UNUSED (10/31/2026) - not called anywhere. Commented out, delete after v3.8.0
-    # async def async_timer_hour(self, timer):
-    #     post_event(f"Timer {timer}")
 
 #--------------------------------------------------------------------
     def _timer_tasks_every_hour(self):

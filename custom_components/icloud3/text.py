@@ -124,3 +124,4 @@ class AuthSendText(TextEntity):
 #..........................................................................................
     def __repr__(self):
         return (f"<AuthSendText: {self.entity_id}>")
+

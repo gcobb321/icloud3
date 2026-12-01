@@ -134,14 +134,6 @@ def move_device_into_statzone(Device):
 
     return True
 
-#....................................................................
-# UNUSED (10/31/2026) - not called anywhere. Commented out, delete after v3.8.0
-# def _within_radius(Zone):
-#     if Zone.isnot_statzone:
-#         return Zone.radius_m
-#     else:
-#         return Zone.radius_m * 1.5
-
 #--------------------------------------------------------------------
 def create_StationaryZones_object():
     '''
@@ -162,21 +154,6 @@ def create_StationaryZones_object():
     Gb.state_to_zone[StatZone.zone] = StatZone.zone
 
     return StatZone
-
-#--------------------------------------------------------------------
-# UNUSED (10/31/2026) - not called anywhere. Commented out, delete after v3.8.0
-# def exit_all_statzones():
-#     '''
-#     Move all devices out of there stat zones. Move stat zone back to base and set the
-#     Devices loc_data_zone to not_home
-
-#     Parameter:
-#         Device - The Device (this device or another device) being moved out of this device's stat zone
-#     '''
-#     for Device in Gb.Devices:
-#         StatZone = Device.StatZone
-#         if StatZone and StatZone.passive is False:
-#             remove_statzone(StatZone, Device)
 
 #--------------------------------------------------------------------
 def exit_statzone(Device):
@@ -240,35 +217,6 @@ def kill_and_recreate_unuseable_statzone(Device):
                     f"{_StatZone.dname}")
 
     remove_statzone(StatZone)
-
-#--------------------------------------------------------------------
-# UNUSED (10/31/2026) - not called anywhere. Commented out, delete after v3.8.0
-# def move_statzone_to_device_location(Device, latitude=None, longitude=None):
-#     '''
-#     The Device is currently in a stat zone but the Device's location may
-#     have been updated on the next locate. This might make it's stat zone
-#     further away than another device's stat zone. HA will then put this
-#     device (and Person) into the other device's stat zone.
-
-#     Move the Device's stat zone to the same location as the device to try
-#     to prevent this.
-#     '''
-#     StatZone = Device.StatZone
-#     if StatZone is None: return
-
-#     # Set new location, it will be updated when Device's attributes are updated in main routine
-#     latitude  = Device.loc_data_latitude  if latitude  is None else latitude
-#     longitude = Device.loc_data_longitude if longitude is None else longitude
-
-#     clear_statzone_timer_distance(Device)
-
-#     StatZone.attrs[LATITUDE]  = latitude
-#     StatZone.attrs[LONGITUDE] = longitude
-#     StatZone.attrs[RADIUS]    = _get_statzone_radius(Device)
-#     StatZone.write_ha_zone_state(StatZone.attrs)
-
-#     Device.StatZone      = StatZone
-#     Device.loc_data_zone = StatZone.zone
 
 #--------------------------------------------------------------------
 def remove_statzone(StatZone, Device=None):

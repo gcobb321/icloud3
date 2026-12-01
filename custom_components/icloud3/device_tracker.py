@@ -616,26 +616,6 @@ class iCloud3_DeviceTracker(TrackerEntity):
         return sensor_value
 
 #-------------------------------------------------------------------------------------------
-    # UNUSED (10/31/2026) - not called anywhere. Commented out, delete after v3.8.0
-    # def _get_attribute_value(self, attribute):
-    #     '''
-    #     Get the attribute value from Device's attributes
-    #     '''
-    #     try:
-    #         if self.Device is None:
-    #             return 0
-
-    #         attr_value = self.Device.attrs.get(attribute, None)
-
-    #         if attr_value is None or attr_value.strip() == '' or attr_value == NOT_SET:
-    #             attr_value = 0
-
-    #     except:
-    #         attr_value = 0
-
-    #     return attr_value
-
-#-------------------------------------------------------------------------------------------
     def update_entity_attribute(self, new_fname=None, area_id=None, removing_device=False):
         """ Update entity definition attributes """
 

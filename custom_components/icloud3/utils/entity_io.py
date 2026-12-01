@@ -581,3 +581,4 @@ def extract_attr_value(attributes, attribute_name, numeric=False):
 #         pass
 
 #     return
+

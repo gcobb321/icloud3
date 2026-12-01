@@ -64,3 +64,4 @@ class AuthGetButton(ButtonEntity):
 #..........................................................................................
     def __repr__(self):
         return (f"<AuthGetButton: {self.entity_id}>")
+

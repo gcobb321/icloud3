@@ -716,17 +716,3 @@ def request_location(Device, is_alive_check=False, force_request=False, user_req
         error_msg = (f"iCloud3 Error > An error occurred sending a location request > "
                     f"Device-{Device.fname_devicename}, Error-{err}")
         post_error_msg(devicename, error_msg)
-
-#-----------------------------------------------------------------------------------------------------
-# UNUSED (10/31/2026) - not called anywhere. Commented out, delete after v3.8.0
-# def request_sensor_update(Device):
-#     '''
-#     Request the mobapp to update it's sensors
-#     '''
-#     #if mins_since(Device.mobapp_request_sensor_update_secs) > 15:
-#     Device.mobapp_request_sensor_update_secs = time_now_secs()
-
-#     message = {"message": "command_update_sensors"}
-#     message_sent_ok = send_message_to_device(Device, message)
-
-#     return message_sent_ok

@@ -80,3 +80,4 @@ class SrpPassword:
             self.iterations,
             self.key_length,
         )
+

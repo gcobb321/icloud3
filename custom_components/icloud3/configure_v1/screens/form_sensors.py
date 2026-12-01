@@ -134,3 +134,4 @@ def form_exclude_sensors(self):
                     selector.SelectSelector(selector.SelectSelectorConfig(
                         options=self.actions_list, mode='list')),
         })
+

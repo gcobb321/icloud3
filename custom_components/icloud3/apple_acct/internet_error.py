@@ -31,8 +31,8 @@ STATUS_MESSAGE_DOTS = '🟨🟨🟨🟨🟥'
 
 # The total timeout includes the DNS lookup. The executor thread waits a little longer
 # than the request can take so the request timeout is always reported first.
-INTERNET_TEST_TIMEOUT   = aiohttp.ClientTimeout(total=5, connect=3)
-INTERNET_TEST_WAIT_SECS = 8
+INTERNET_TEST_TIMEOUT   = aiohttp.ClientTimeout(total=6, connect=4)
+INTERNET_TEST_WAIT_SECS = 9
 
 #<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
 #

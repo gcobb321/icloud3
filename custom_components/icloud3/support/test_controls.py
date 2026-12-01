@@ -30,6 +30,10 @@ INTERNET_ERROR_COUNTER = 2
 # and caught as described above.
 INTERNET_ERROR_AFTER_STARTUP = False
 
+# Fail only the first Stage 3 startup Internet Connection Test so the 'will retry'
+# greenbar msg and the retry are run. The retry is a real test.
+INTERNET_ERROR_STARTUP_RETRY = False
+
 #--------------------------------------------------------------------
 # NEWER APPLE DEVICE DETECTED
 #
@@ -166,6 +170,8 @@ def test_controls_enabled_msg():
         test_controls_msg += f"{CRLF_DOT}Password Log Filter Disabled (DISABLE_UPW_FILTER)"
     if INTERNET_ERROR or INTERNET_ERROR_AFTER_STARTUP:
         test_controls_msg += f"{CRLF_DOT}Internet Error (INTERNET_ERROR)"
+    if INTERNET_ERROR_STARTUP_RETRY:
+        test_controls_msg += f"{CRLF_DOT}Internet Error, Startup Retry (INTERNET_ERROR_STARTUP_RETRY)"
     if NEWER_DEV_EXISTING_DEVICE_NAME:
         test_controls_msg += (f"{CRLF_DOT}Newer Apple Device, "
                                 f"{NEWER_DEV_EXISTING_DEVICE_NAME} (NEWER_DEV_EXISTING_DEVICE_NAME)")

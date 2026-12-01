@@ -594,21 +594,6 @@ class EventLog(object):
         self.last_refresh_secs = time_now_secs()
 
 #------------------------------------------------------
-    # UNUSED (10/31/2026) - not called anywhere. Commented out, delete after v3.8.0
-    # def alert_attr_filter(self, alert_msg=None):
-    #     if alert_msg is None:
-    #         alert_msg = self.greenbar_alert_msg
-    #     if alert_msg == '':
-    #         return ''
-
-    #     alert_msg = alert_msg.replace(NBSP2, ' ')
-    #     alert_msg = alert_msg.replace(NBSP3, ' ')
-    #     alert_msg = alert_msg.replace(NBSP4, ' ')
-    #     alert_msg = alert_msg.replace(CRLF, NL)
-
-    #     return alert_msg
-
-#------------------------------------------------------
     def _add_recd_to_event_recds(self, event_recd):
         """Add the event recd into the event table"""
 
@@ -1115,25 +1100,3 @@ class EventLog(object):
         text = text.replace('Geographic','Geo')
         text = text.replace('Significant','Sig')
         return text
-
-#--------------------------------------------------------------------
-    # UNUSED (10/31/2026) - not called anywhere. Commented out, delete after v3.8.0
-    # @staticmethod
-    # def uncompress_evlog_recd_special_characters(recd):
-    #     '''
-    #     The evlog records may have a compressed character that is expanded in
-    #     icloud3-event-log-card.js. It is used to reduce space in the
-    #     sensor.icloud3-event_log entity.
-    #     '''
-    #     if recd is None:
-    #         return recd
-
-    #     recd = recd.replace('⣇', "")
-    #     recd = recd.replace('⠈', " ")
-    #     recd = recd.replace('⠉', "  ")
-    #     recd = recd.replace('⠋', "   ")
-    #     recd = recd.replace('⠛', "    ")
-    #     recd = recd.replace('⠟', "     ")
-    #     recd = recd.replace('⠿', "      ")
-
-    #     return recd

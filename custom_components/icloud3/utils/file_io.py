@@ -522,3 +522,4 @@ def get_file_or_directory_list(list_type=None, start_dir=None,  file_extn_filter
 
     except Exception as err:
         Gb.HALogger.exception(err)
+

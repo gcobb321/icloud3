@@ -1002,3 +1002,4 @@ class WazeRouteHistory(object):
 
         except Exception as err:
             log_exception(err)
+

@@ -2610,31 +2610,6 @@ class iCloud3EventLogCard extends HTMLElement {
     }
 
     //---------------------------------------------------------------------------
-    // UNUSED (11/01/2026) - not called anywhere. Commented out, delete after v3.8.0
-    // _issue_evlog_version_svc_call() {
-    //     /* Send an 'icloud3_action evlog_started' service call to iC3 to indicated the
-    //     event_log has started. If this does not happen within a minute of starting iC3,
-    //     an error message will be displayed indicating a restart is needed.
-    //     */
-    //     const root = this.shadowRoot
-    //     const hass = this._hass
-    //
-    //     if (this._versionSentFlag == true) {
-    //         return
-    //     }
-    //     if (this._version == this._latestVersion) {
-    //         this._versionSentFlag = true
-    //         return
-    //     } else {
-    //         this._versionSentFlag = false
-    //     }
-    //
-    //     this._hass.callService("icloud3", "action",
-    //                     {command: 'event_log_version ' + this._version})
-    //     this._versionSentFlag = true
-    // }
-
-    //---------------------------------------------------------------------------
     _btnRefreshHandler() {
         const hass         = this._hass
         const root         = this.shadowRoot

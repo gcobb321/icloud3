@@ -157,7 +157,18 @@ def stage_3_setup_configured_devices():
     try:
         Gb.EvLog.display_user_message(stage_title)
 
-        Gb.InternetError.is_internet_available()
+        # The first test can time out during HA startup (cold DNS, busy event loop).
+        # Retry once before treating it as an internet error.
+        is_internet_available = Gb.InternetError.is_internet_available()
+        if TEST.INTERNET_ERROR_STARTUP_RETRY:
+            is_internet_available = False
+
+        if is_internet_available is False:
+            log_data("Internet Connection Test > Connected-No, Retrying", Gb.InternetError.data)
+            post_greenbar_msg('Problem connecting to Internet, will retry')
+            Gb.InternetError.is_internet_available()
+            post_greenbar_msg('')
+
         event_msg = f"Internet Connection Test > Connected-{yes_no(not Gb.internet_error)}"
         post_event(event_msg)
         log_data(event_msg, Gb.InternetError.data)
@@ -354,10 +365,6 @@ def stage_7_initial_locate():
     if is_empty(Gb.AppleAcct_by_apple_id):
         return
 
-    # UNUSED (11/01/2026) - reinitialize_icloud_devices never ran, delete after v3.8.0
-    # if Gb.reinitialize_icloud_devices_flag and Gb.conf_icloud_device_cnt > 0:
-    #     return_code = reinitialize_icloud_devices()
-
     Gb.trace_prefix = '1stLOC'
 
     Gb.this_update_secs = time_now_secs()
@@ -414,41 +421,3 @@ def stage_7_initial_locate():
         Device.sensors[DISTANCE_TO_DEVICES] = \
                     det_interval.format_dist_to_devices_msg(Device, time=True, age=False)
         Device.write_ha_device_tracker_state()
-
-#------------------------------------------------------------------
-# UNUSED (11/01/2026) - never ran, it was gated on the legacy Gb.AppleAcct (always None).
-# Commented out, delete after v3.8.0
-# def reinitialize_icloud_devices():
-#     '''
-#     Setup restarting iCloud3 if it has not already been done.
-#
-#     Return  - True - Continue with Initial Locate
-#             - False - Restart failes
-#     '''
-#     try:
-#         if Gb.AppleAcct is None:
-#             return
-#
-#         Gb.reinitialize_icloud_devices_cnt += 1
-#         if Gb.reinitialize_icloud_devices_cnt > 2:
-#             return
-#
-#         Gb.is_icloud3_startup_inprocess = False
-#         Gb.reinitialize_icloud_devices_flag = False
-#         Gb.is_icloud3_initial_startup = False
-#
-#         alert_msg = f"{EVLOG_ALERT}"
-#         if Gb.conf_data_source_ICLOUD:
-#             unverified_devices = [devicename
-#                         for devicename, Device in Gb.Devices_by_devicename.items() \
-#                         if Device.was_verified is False]
-#
-#             alert_msg +=(f"UNVERIFIED DEVICES > One or more devices was not verified. "
-#                         f"Apple Account access may be down, slow to respond or the internet may be down."
-#                         f"{CRLF_DOT}Unverified Devices > {', '.join(unverified_devices)}")
-#         post_event(alert_msg)
-#
-#     except Exception as err:
-#         log_exception(err)
-#
-#     return
