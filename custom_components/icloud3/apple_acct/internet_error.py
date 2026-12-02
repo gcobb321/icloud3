@@ -106,6 +106,15 @@ class InternetConnection_ErrorHandler:
         status every 20-secs.
         '''
 
+        # Cancel a timer that is already running before starting a new one. The handler
+        # can be started more than once (stage 4-5-6 startup and the 5-sec handler), and
+        # overwriting the handle leaked the old timer. reset_internet_error could then
+        # only cancel the newest one, and the leaked timers kept running
+        # check_internet_connection every 5-secs, restarting iCloud3 forever.
+        if self.cancel_status_check_timer_fct:
+            self.cancel_status_check_timer_fct()
+            self.cancel_status_check_timer_fct = None
+
         self.cancel_status_check_timer_fct = track_time_interval(Gb.hass,
                                     self.check_internet_connection,
                                     self.status_check_interval,
@@ -382,6 +391,7 @@ class InternetConnection_ErrorHandler:
     def reset_internet_error(self, reset_test_control_flags=None):
         if self.cancel_status_check_timer_fct:
             self.cancel_status_check_timer_fct()
+            self.cancel_status_check_timer_fct = None
 
         if self.internet_error_secs > 0:
             post_greenbar_msg('')
