@@ -17,11 +17,11 @@ while the other one is installed (integration_owned), HACS did.
 '''
 
 from ..global_variables     import GlobalVariables as Gb
-from ..const                import (DOMAIN, )
+from ..const                import (DOMAIN, EVLOG_ALERT, )
 from ..const_char           import (CRLF_DOT, )
 
 from ..utils.messaging      import (log_info_msg, log_exception, post_event, post_config_error,
-                                    clear_config_error, )
+                                    clear_config_error, _log, _evlog, )
 
 from homeassistant.config_entries   import ConfigEntryState
 from homeassistant.core             import CoreState
@@ -146,41 +146,34 @@ def check_icloud3_update_available():
         return
 
     try:
-        ic3_installed,  ic3_latest  = repo_versions(IC3_REPO_ID)
-        beta_installed, beta_latest = repo_versions(IC3_BETA_REPO_ID)
+        Gb.version_hacs = ''
+        ic3_installed, ic3_latest = repo_versions(IC3_REPO_ID)
 
-        if ic3_latest is None and beta_latest is None:
-            Gb.version_hacs = ''
+        if ic3_installed is None or ic3_latest is None:
             return
 
-        ic3_newer  = _is_2nd_version_newer(Gb.version, ic3_latest)
-        beta_newer = _is_2nd_version_newer(Gb.version, beta_latest)
+        ic3_newer = _is_2nd_version_newer(Gb.version, ic3_latest)
 
-        Gb.version_hacs = ''
-        if beta_newer:
-            Gb.version_hacs = beta_latest
-        elif ic3_newer:
-            Gb.version_hacs = ic3_latest
+        if ic3_newer is False:
+            return
 
-        store_domain, _entity_id = repo_update_entity(IC3_REPO_ID if ic3_latest else IC3_BETA_REPO_ID)
+        Gb.version_hacs = ic3_latest
+
+        store_domain, _entity_id = repo_update_entity(IC3_REPO_ID) #if ic3_latest else IC3_BETA_REPO_ID)
         store_fname   = STORE_FNAME.get(store_domain, 'HACS')
-        update_avail_msg = f", {store_fname} Update Available-{Gb.version_hacs}" if Gb.version_hacs else ""
-
-        post_event( f"Checking {store_fname} for new iCloud3 Version"
-                    f"{update_avail_msg}, "
-                    f"Running-v{Gb.version}"
-                    f"{_version_msg('iCloud3', ic3_latest, ic3_newer)}"
-                    f"{_version_msg('iCloud3 Beta', beta_latest, beta_newer)}")
+        post_event( f"{EVLOG_ALERT}"
+                    f"A new version of iCloud3 is available on {store_fname}"
+                    f"{CRLF_DOT}Running-v{Gb.version}, "
+                    f"Available-{ic3_latest}")
 
     except Exception as err:
         log_exception(err)
-        Gb.version_hacs = ''
 
 #...................................................................
-def _version_msg(repo_fname, latest_version, is_newer):
+def _version_msg(latest_version, is_newer):
     if latest_version is None:
         return ''
-    return f", {repo_fname}-{latest_version}{' (Newer)' if is_newer else ''}"
+    return f"{latest_version}{' (Newer)' if is_newer else ''}"
 
 #--------------------------------------------------------------------
 def _is_2nd_version_newer(version_1, version_2):

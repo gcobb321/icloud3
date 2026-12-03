@@ -2317,13 +2317,18 @@ def _match_AppleAcct_devices_to_Device(AppleAcct, retry_match_devicenames=None):
         if AADev is None:
             list_add(unmatched_devicenames, conf_aadev_name)
 
+            # No device data was received (refreshClient 450), the device could not be
+            # checked. It is not an Unknown Apple Device, do not post the Repair.
+            if AppleAcct.is_location_data_refused:
+                continue
+
             post_config_error(
                 Source      = Device,
                 source_name = Device.fname,
                 error       = 'Unknown Apple Device',
                 error_item  = apple_user_dev(Device.conf_apple_acct_apple_id, conf_aadev_name),
-                message     = ( 'The Apple Device assigned to the iCloud3 Device could '
-                                'found in the Apple iCloud Data. Verify the correct '
+                message     = ( 'The Apple Device assigned to the iCloud3 Device could not '
+                                'be found in the Apple iCloud Data. Verify the correct '
                                 'Apple Device was selected for this iCloud3 Device.'),
                 details     = ( f"{CRLF_DOT}{Device.fname_devicename} > Apple Device: "
                                 f"{apple_user_dev(Device.conf_apple_acct_apple_id, conf_aadev_name)} "
@@ -2392,6 +2397,13 @@ def _refresh_icloud_data_retry(AppleAcct, missing_aadev_devices=None):
             if is_empty(missing_aadev_devices):
                 post_event("All Devices Found, Continuing with Setup")
                 return
+
+            # Apple is refusing the location requests (450). Each retry is another
+            # login + refresh and on a slow network takes several mins (5 retries took
+            # 32 mins, gkelly 12/03). The tracking loop keeps retrying after startup.
+            if AppleAcct.is_location_data_refused:
+                AppleAcct.post_location_refused_alert()
+                break
 
     except Exception as err:
         log_exception(err)
@@ -3256,7 +3268,13 @@ def _build_apple_acct_info_section(devicename, Device):
     icloud_dname = Device.conf_icloud_dname
 
     icloud_dname_msg = ''
-    if (Device.conf_apple_acct_apple_id in Gb.AppleAcct_by_apple_id
+    _AppleAcct = Gb.AppleAcct_by_apple_id.get(Device.conf_apple_acct_apple_id)
+    if (_AppleAcct is not None
+            and Device.verified_ICLOUD is False
+            and _AppleAcct.is_location_data_refused):
+        icloud_dname_msg = f" {RED_ALERT}NO APPLE LOCATION DATA (Code-450)"
+
+    elif (_AppleAcct is not None
             and Device.verified_ICLOUD is False):
         icloud_dname_msg = ERR_NOT_IN_AA
         log_error_msg(  f"UNKNOWN APPLE DEVICE > {Device.fname_devicename}, "

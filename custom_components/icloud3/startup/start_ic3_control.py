@@ -169,6 +169,14 @@ def stage_3_setup_configured_devices():
             Gb.InternetError.is_internet_available()
             post_greenbar_msg('')
 
+        # Test the internet error handler being started by both the 5-sec loop and Stage 4.
+        # The 5-sec loop only gets there first if it ticks between Stage 3 and Stage 4,
+        # so start the handler here as it would. Stage 4 then starts it again.
+        if TEST.INTERNET_ERROR_ON_RESTART and Gb.was_icloud3_reloaded:
+            TEST.INTERNET_ERROR_ON_RESTART = False
+            Gb.internet_error = True
+            Gb.InternetError.start_internet_error_handler()
+
         event_msg = f"Internet Connection Test > Connected-{yes_no(not Gb.internet_error)}"
         post_event(event_msg)
         log_data(event_msg, Gb.InternetError.data)

@@ -34,6 +34,13 @@ INTERNET_ERROR_AFTER_STARTUP = False
 # greenbar msg and the retry are run. The retry is a real test.
 INTERNET_ERROR_STARTUP_RETRY = False
 
+# Fail the Stage 3 Internet Connection Test on the next iCloud3 restart (EvLog > Actions >
+# Restart), not on an HA start. Stage 3 starts the internet error handler the way the 5-sec
+# loop does when it ticks between Stage 3 and 4, then Stage 4 starts it again (PR #748 timer
+# leak, 'Already running' is logged). The handler then runs real tests,
+# finds the internet available and restarts iCloud3 once. It is done once.
+INTERNET_ERROR_ON_RESTART = False
+
 #--------------------------------------------------------------------
 # NEWER APPLE DEVICE DETECTED
 #
@@ -172,6 +179,8 @@ def test_controls_enabled_msg():
         test_controls_msg += f"{CRLF_DOT}Internet Error (INTERNET_ERROR)"
     if INTERNET_ERROR_STARTUP_RETRY:
         test_controls_msg += f"{CRLF_DOT}Internet Error, Startup Retry (INTERNET_ERROR_STARTUP_RETRY)"
+    if INTERNET_ERROR_ON_RESTART:
+        test_controls_msg += f"{CRLF_DOT}Internet Error, Next Restart (INTERNET_ERROR_ON_RESTART)"
     if NEWER_DEV_EXISTING_DEVICE_NAME:
         test_controls_msg += (f"{CRLF_DOT}Newer Apple Device, "
                                 f"{NEWER_DEV_EXISTING_DEVICE_NAME} (NEWER_DEV_EXISTING_DEVICE_NAME)")

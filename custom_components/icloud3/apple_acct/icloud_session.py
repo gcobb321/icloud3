@@ -42,10 +42,9 @@ import requests
 # from requests.exceptions    import ConnectionError
 
 from os                     import path
+from time                   import monotonic
 import inspect
 import json
-import socket       # ADDED: needed for AF_INET in _IPv4OnlyAdapter
-import urllib3      # ADDED: needed to patch allowed_gai_family in _IPv4OnlyAdapter
 
 # import datetime as dt
 
@@ -64,6 +63,7 @@ INVALID_GLOBAL_SESSION_421 = 421
 APPLE_ID_AUTH_CODE_INVALID_404 = 404
 AUTHENTICATION_NEEDED_421_450_500 = [421, 450, 500]
 AUTHENTICATION_NEEDED_450 = 450
+FINDME_450_ALERT_CNT = 3        # refreshClient 450s in a row before the 'Requests Refused' alert
 CONNECTION_ERROR_503 = 503
 
 DEVICE_DATA_FILTER_OUT = [
@@ -116,37 +116,31 @@ app specific password notes
 #
 # IPv4-ONLY HTTP ADAPTER
 #
-# Apple authentication endpoints (idmsa.apple.com,
-# appleid.apple.com) only support IPv4. This adapter patches
-# urllib3's allowed_gai_family() for the duration of the request
-# so DNS resolution returns only AF_INET (IPv4) addresses, then
-# unconditionally restores the original function via try/finally.
+# Apple authentication endpoints (idmsa.apple.com, appleid.apple.com,
+# auth.apple.com) only support IPv4. This adapter is mounted on those
+# hosts only. All other Apple urls (setup.icloud.com, pNN-fmipweb.icloud.com)
+# use the normal adapter (IPv4/IPv6).
 #
-# Auth URLs are identified by mounting this adapter on specific
-# Apple auth hostnames. requests matches session mounts by longest
-# prefix first, so these override the generic https:// mount for
-# those hosts only. All other URLs remain unrestricted (IPv4/IPv6).
+# The connections are bound to the IPv4 'any' address (0.0.0.0). urllib3
+# can not bind an IPv6 socket to it, so it skips the IPv6 addresses right
+# away (no connect timeout) and connects to the first IPv4 address. This is
+# set on this adapter's own connection pool, nothing global is changed, so
+# other HA requests and other threads are not affected.
 #
 #<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
 class _IPv4OnlyAdapter(adapters.HTTPAdapter):
     '''
-    Forces IPv4-only DNS resolution for Apple authentication
-    endpoints which do not support IPv6.
+    Send the requests over IPv4 only (see the comment above)
     '''
+    IPV4_SOURCE_ADDRESS = ('0.0.0.0', 0)
 
-    def send(self, request, **kwargs):
-        _original_gai_family = urllib3.util.connection.allowed_gai_family
+    def init_poolmanager(self, *args, **kwargs):
+        kwargs['source_address'] = self.IPV4_SOURCE_ADDRESS
+        super().init_poolmanager(*args, **kwargs)
 
-        def _ipv4_only():
-            log_info_msg('Sending request via IPv4 Adapter')
-            return socket.AF_INET
-
-        urllib3.util.connection.allowed_gai_family = _ipv4_only
-        try:
-            return super().send(request, **kwargs)
-        finally:
-            urllib3.util.connection.allowed_gai_family = _original_gai_family
-
+    def proxy_manager_for(self, proxy, **proxy_kwargs):
+        proxy_kwargs['source_address'] = self.IPV4_SOURCE_ADDRESS
+        return super().proxy_manager_for(proxy, **proxy_kwargs)
 
 
 #<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
@@ -208,17 +202,15 @@ class iCloudSession(Session):
         self.headers.update({"Origin":self.AppleAcct.HOME_ENDPOINT,
                             "Referer":self.AppleAcct.HOME_ENDPOINT,})
 
-        # Provided by Claude to specify IPv4 urls
         # Increase the number of connections to prevent timeouts
         # authenticting the Apple Account
         adapter = adapters.HTTPAdapter(pool_connections=20, pool_maxsize=20)
         self.mount("https://", adapter)
         self.mount("http://",  adapter)
 
-        # ADDED: Mount IPv4-only adapter for Apple authentication endpoints.
-        # Apple auth servers do not support IPv6. requests matches mounts by
-        # longest prefix first, so these specific host mounts take priority
-        # over the generic https:// mount above for auth requests only.
+        # Apple authentication servers do not support IPv6. requests matches mounts by
+        # longest prefix first, so these host mounts take priority over the generic
+        # https:// mount above for the auth requests only. See _IPv4OnlyAdapter.
         _ipv4_adapter = _IPv4OnlyAdapter(pool_connections=20, pool_maxsize=20)
         self.mount("https://idmsa.apple.com",   _ipv4_adapter)
         self.mount("https://appleid.apple.com", _ipv4_adapter)
@@ -332,7 +324,9 @@ class iCloudSession(Session):
             if self._is_test_acct_locked(url):
                 response = self._test_acct_locked_response(url)
             else:
+                request_start_secs = monotonic()
                 response = Session.request(self, method, url, **kwargs)
+                self._track_request_time_and_450(url, response, monotonic() - request_start_secs)
 
             try:
                 self.data = data = response.json()
@@ -530,6 +524,36 @@ class iCloudSession(Session):
             self._raise_error(error_code, error_reason)
 
         return data
+
+    #--------------------------------------------------------------------
+    def _track_request_time_and_450(self, url, response, request_secs):
+        '''
+        Save how long the accountLogin took and count the Find My (refreshClient)
+        450 responses in a row. A normal reauth is 450 -> accountLogin -> 200. Several
+        450s in a row after successful logins is a network problem (gkelly 12/03,
+        Starlink, logins took 1-2 mins). The AppleAcct posts an alert explaining it.
+        '''
+        try:
+            AppleAcct = self.AppleAcct
+            if url.endswith('/accountLogin'):
+                AppleAcct.login_request_secs = round(request_secs)
+
+            if (AppleAcct.findme_url_root is None
+                    or url.startswith(AppleAcct.findme_url_root) is False):
+                return
+
+            if response.status_code == 450:
+                AppleAcct.findme_450_cnt += 1
+                if AppleAcct.findme_450_cnt == FINDME_450_ALERT_CNT:
+                    AppleAcct.post_location_refused_alert()
+
+            elif response.ok:
+                if AppleAcct.location_refused_alert_posted:
+                    AppleAcct.post_location_refused_alert(cleared=True)
+                AppleAcct.findme_450_cnt = 0
+
+        except Exception as err:
+            log_exception(err)
 
     #--------------------------------------------------------------------
     def _post_apple_rawdata(self, url, service_error='', code_desc=None):

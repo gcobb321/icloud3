@@ -53,6 +53,7 @@ from re                     import match
 import srp
 import hashlib
 from time                   import sleep
+import threading
 import base64
 import logging
 LOGGER = logging.getLogger(f"icloud3.pyicloud_ic3")
@@ -75,6 +76,29 @@ SRP_SIGNIN_TOKEN_INFO_MAX_AGE_SECS = 60
 # the same apple_id. Apple refuses a second proof sent seconds after the first
 # with a 503. A ~30-sec gap has been seen to work, this is not a published limit.
 SRP_SIGNIN_MIN_INTERVAL_SECS = 30
+
+# Only one authentication (login) at a time for an apple_id. On a slow network a
+# token accountLogin can take 1-2 mins. The location requests sent meanwhile get a
+# 450 and each one started another login (5 at once, gkelly 12/03). A request that
+# needs a reauth while a login is running waits for it and uses its result.
+# The lock is by apple_id, not by AppleAcct object, an iCloud3 restart creates a
+# new AppleAcct while the old one is still being used by the tracking loop.
+AUTH_IN_PROGRESS_WAIT_SECS = 150
+_auth_lock_by_apple_id = {}
+_auth_started_secs_by_apple_id = {}
+_auth_locks_lock = threading.Lock()
+
+def _auth_lock(apple_id):
+    with _auth_locks_lock:
+        if apple_id not in _auth_lock_by_apple_id:
+            _auth_lock_by_apple_id[apple_id] = threading.RLock()
+        return _auth_lock_by_apple_id[apple_id]
+
+def is_auth_in_progress(apple_id):
+    '''
+    An authentication (login) for this apple_id is running in another thread
+    '''
+    return _auth_started_secs_by_apple_id.get(apple_id, 0) > 0
 
 # While an Auth Code is needed (is_reauth_needed), the tracking loop's reauth (Find My
 # 421/450/500) sends a Password SRP signin at most this often. The token login is still
@@ -429,6 +453,9 @@ class AppleAcctManager(object):
         self.login_successful_srp        = None   # None=SRP not done, True=OK, False=Failed
         self.auth_failed_503             = False
         self.is_authenticated            = False  # ICloud access has been authenticated via pw or token
+        self.login_request_secs          = 0      # Time the last accountLogin request took
+        self.findme_450_cnt              = 0      # refreshClient 450 responses in a row
+        self.location_refused_alert_posted = False
 
         self.trusted_phone_data          = []
         self.trusted_phone_number_by_devid = {}
@@ -630,6 +657,89 @@ class AppleAcctManager(object):
 #           HANDLE ACCOUNT AUTHENTICATION
 #<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
     def authenticate(self, refresh_session=False, srp_wait=True):
+        '''
+        Authenticate the Apple Account. Only one authentication runs at a time for
+        an apple_id. If one is already running in another thread, wait for it to
+        finish and use its result instead of sending another login.
+        (see AUTH_IN_PROGRESS_WAIT_SECS)
+        '''
+        auth_lock = _auth_lock(self.apple_id)
+
+        # The RLock is reentrant, an authentication called from inside this
+        # thread's authentication gets it right away
+        if auth_lock.acquire(blocking=False) is False:
+            started_secs = _auth_started_secs_by_apple_id.get(self.apple_id, 0)
+            log_info_msg(   f"{self.apple_user}, Authentication already in progress "
+                            f"(started {format_age(started_secs)}), "
+                            f"Waiting for it to finish")
+
+            if auth_lock.acquire(timeout=AUTH_IN_PROGRESS_WAIT_SECS):
+                auth_lock.release()
+                log_info_msg(   f"{self.apple_user}, Authentication in progress finished, "
+                                f"Authenticated-{self.is_authenticated}")
+            else:
+                log_info_msg(   f"{self.apple_user}, Authentication in progress did not "
+                                f"finish in {AUTH_IN_PROGRESS_WAIT_SECS} secs, "
+                                f"Authentication not done")
+
+            return self.is_authenticated
+
+        is_outer_auth = self.apple_id not in _auth_started_secs_by_apple_id
+        if is_outer_auth:
+            _auth_started_secs_by_apple_id[self.apple_id] = time_now_secs()
+        try:
+            return self._authenticate(refresh_session=refresh_session, srp_wait=srp_wait)
+
+        finally:
+            if is_outer_auth:
+                _auth_started_secs_by_apple_id.pop(self.apple_id, None)
+            auth_lock.release()
+
+#----------------------------------------------------------------------------
+    @property
+    def is_location_data_refused(self):
+        '''
+        The login worked but Apple refused the location requests (refreshClient 450)
+        and no device data has been received. The devices could not be checked, they
+        are not missing from the Apple Acct.
+        '''
+        return (self.findme_450_cnt > 0
+                and is_empty(self.AADev_by_device_id))
+
+#----------------------------------------------------------------------------
+    def post_location_refused_alert(self, cleared=False):
+        '''
+        Apple accepted the login but keeps refusing the location requests (450). This is
+        a network problem, not an Apple Acct or device configuration problem.
+        (gkelly 12/03, Starlink, accountLogin took 1-2 mins, 450 loop for 56 mins)
+        '''
+        if cleared:
+            self.location_refused_alert_posted = False
+            post_event( f"{EVLOG_NOTICE}Apple Location Requests > {self.apple_user}, "
+                        f"Working again after {self.findme_450_cnt} refused requests (Code-450)")
+            return
+
+        if self.location_refused_alert_posted:
+            return
+        self.location_refused_alert_posted = True
+
+        login_time_msg = ''
+        if self.login_request_secs >= 10:
+            login_time_msg = (f"{CRLF_DOT}The last Apple Acct login request took "
+                            f"{self.login_request_secs} secs (usually 1-2 secs)")
+
+        post_alert( f"APPLE LOCATION REQUESTS REFUSED > {self.apple_user}, "
+                    f"The Apple Acct login was successful but Apple refused the "
+                    f"location requests (Code-450) {self.findme_450_cnt} times in a row"
+                    f"{login_time_msg}"
+                    f"{CRLF_DOT}This is usually caused by a slow or unstable Internet "
+                    f"connection (Starlink, cellular, VPN), not by an Apple Acct or "
+                    f"device configuration problem"
+                    f"{CRLF_DOT}iCloud3 will keep retrying. Restart iCloud3 if it does "
+                    f"not recover after the Internet connection is working normally")
+
+#----------------------------------------------------------------------------
+    def _authenticate(self, refresh_session=False, srp_wait=True):
         '''
         Handles authentication, and persists cookies so that
         subsequent logins will not cause additional e-mails from Apple.

@@ -59,6 +59,7 @@ class InternetConnection_ErrorHandler:
         self.status_msg_dot_cnt  = 0
         self.status_msg_bar      = ''
         self.icloud_check_cnt    = 0
+        self.is_status_check_running = False    # check_internet_connection is running
 
         self.status_check_cnt    = 0
         self.status_check_secs   = 0
@@ -84,6 +85,12 @@ class InternetConnection_ErrorHandler:
         if Gb.internet_error is False:
             return
 
+        # Already running. Startup (icloud3_main stage 4-5-6) and the 5-sec
+        # handler can both request the start in the same cycle.
+        if self.cancel_status_check_timer_fct:
+            log_info_msg("Internet Error Handler > Already running, Start request ignored")
+            return
+
         self.icloud3_restart_needed = False
         self.internet_error_secs = time_now_secs()
         self.internet_went_offline_secs = time_now_secs()
@@ -106,10 +113,23 @@ class InternetConnection_ErrorHandler:
         status every 20-secs.
         '''
 
+        # Never leave a previous timer running. Overwriting the handle would
+        # leave it uncancellable and it would keep firing every 5-secs.
+        self.cancel_status_check_timer()
+
         self.cancel_status_check_timer_fct = track_time_interval(Gb.hass,
                                     self.check_internet_connection,
                                     self.status_check_interval,
                                     cancel_on_shutdown=True)
+
+#----------------------------------------------------------------------------
+    def cancel_status_check_timer(self):
+        '''
+        Cancel the status check timer if it is running and clear the handle.
+        '''
+        if self.cancel_status_check_timer_fct:
+            self.cancel_status_check_timer_fct()
+            self.cancel_status_check_timer_fct = None
 
 #----------------------------------------------------------------------------
     def check_internet_connection(self, check_time=None):
@@ -122,6 +142,22 @@ class InternetConnection_ErrorHandler:
             - clear the alert message and EvLog status msg
             - Resume tracking
         '''
+
+        # The timer fires every 5-secs even if the last check is still running. A check
+        # waiting on a slow Apple login (1-2 mins) let another check start every 20-secs
+        # and each one posted the 'Internet Connection Available' msg when it finished
+        # (gkelly 12/03)
+        if self.is_status_check_running:
+            return
+
+        self.is_status_check_running = True
+        try:
+            self._check_internet_connection()
+        finally:
+            self.is_status_check_running = False
+
+#----------------------------------------------------------------------------
+    def _check_internet_connection(self):
 
         # Initial internet check before first status msg. Only do it on the first 5-sec
         # tick. status_check_cnt is still 0 on the next 3 ticks and each one ran another
@@ -274,10 +310,18 @@ class InternetConnection_ErrorHandler:
             return True
 
         # Refresh the device data for each Apple acct
+        from .apple_acct import is_auth_in_progress
         for apple_id, AppleAcct in Gb.AppleAcct_by_apple_id.items():
             if (AppleAcct is None
                     or AppleAcct.is_AADevices_setup_complete is False):
                 self.icloud3_restart_needed = True
+                return False
+
+            # A login is still running (slow network). Check again in 20-secs instead
+            # of sending a refreshClient that gets a 450 and waits for the login
+            if is_auth_in_progress(apple_id):
+                log_info_msg(f"Internet Error Handler > {AppleAcct.apple_user}, "
+                            f"Authentication in progress, Apple Acct not refreshed")
                 return False
 
             try:
@@ -296,6 +340,10 @@ class InternetConnection_ErrorHandler:
         '''
         Internet is back up, reset the connection error variables and post the necessary events
         '''
+        # Already handled. A check that finished after the error was reset has nothing
+        # to report ('Internet Connection Error at 00:00:00 for less than 1-min')
+        if Gb.internet_error is False and self.internet_went_offline_secs == 0:
+            return
 
         data_source_not_set_Devices = [Device
                                     for Device in Gb.Devices
@@ -380,8 +428,7 @@ class InternetConnection_ErrorHandler:
 
 #----------------------------------------------------------------------------
     def reset_internet_error(self, reset_test_control_flags=None):
-        if self.cancel_status_check_timer_fct:
-            self.cancel_status_check_timer_fct()
+        self.cancel_status_check_timer()
 
         if self.internet_error_secs > 0:
             post_greenbar_msg('')
