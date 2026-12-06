@@ -450,6 +450,11 @@ def log_into_apple_account(apple_id, password, apple_server_location, locate_all
             AppleAcct.login_retry_secs = 0
             AppleAcct.login_retry_cnt  = 0
 
+            # The session is reused on a restart. Remount its adapters in case the
+            # 'icloud_requests_use_ipv4' parameter was changed in Configure
+            if getattr(AppleAcct, 'iCloudSession', None):
+                AppleAcct.iCloudSession.mount_adapters()
+
         # Make sure the Device Service set up was completed. It will not be
         # if there was a connection error during startup
         if AppleAcct and AppleAcct.is_AADevices_setup_complete is False:

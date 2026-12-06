@@ -5,6 +5,7 @@
 2. **Export Event Log** - Changed the device filter to use the one selected for Log Level=Rawdata. Also added the Apple Rawdata Traffic items to the log.
 3. **Stale Location Data** - Changed how a stale location is determined to decrease the sensitivity and increase the time used to determine if the data is stale.
 4. **Apple Location Requests Refused Alert** - A new alert is displayed when the Apple Account login is successful but Apple keeps refusing the location requests (Code 450). This is usually caused by a slow or unstable Internet connection (Starlink, cellular, VPN), not by an Apple Account or device configuration problem. The alert shows how long the last Apple login request took. A message is posted to the Event Log when the location requests are working again.
+5. **Operational Parameters (New Screen)** - Added an Apple Account parameter to force using IPv4 connection when logging into the Apple Account or requestion location data. This provides a backup method if IPv6 must be enabled for other integrations but is creating problems accessing the Apple Account.
 
 ### 🐞 Bug Fixes
 1. **MacBooks and iMacs** - Fixed a problem where *MacBook*, *MacBook Pro*, *MacBook Air* and *iMac* devices were assigned an *iPhone* device type. They were set up as *Tracked* instead of *Monitored* devices, which caused extra location requests when the Mac was asleep. Existing configurations are corrected when iCloud3 starts. You may want to change these devices to *Monitored* on the *Update Device* screen.

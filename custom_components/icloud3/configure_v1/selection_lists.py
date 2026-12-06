@@ -8,7 +8,7 @@ from ..const            import (EVLOG_NOTICE, EVLOG_ALERT, EVLOG_ERROR,
                                 TRACKING_MODE_DN, )
 from ..const_config     import (CONF_APPLE_ACCOUNTS, CONF_APPLE_ACCT, CONF_AUTH_METHODS,
                                 CURRENT, PUSH, TEXT, TEXT_1, TEXT_2, HWKEY, CONF_APPLE_ACCT,
-                                CONF_PASSWORD, CONF_DEVICES, CONF_SETUP_ICLOUD_SESSION_EARLY,
+                                CONF_PASSWORD, CONF_DEVICES, 
                                 CONF_DATA_SOURCE,  CONF_LOCATE_ALL,
                                 CONF_TRACK_FROM_ZONES, CONF_PICTURE_WWW_DIRS,
                                 CONF_TRACK_FROM_BASE_ZONE_USED, CONF_TRACK_FROM_BASE_ZONE,

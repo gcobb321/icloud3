@@ -43,7 +43,7 @@ from ..const_config     import (TRIGGER, ZONE, BATTERY_STATUS, CONF_ENCODE_PASSW
                                 CONF_DISTANCE_BETWEEN_DEVICES, CONF_LOG_LEVEL,
                                 CONF_LOG_LEVEL_DEVICES, CONF_DISPLAY_ZONE_FORMAT,
                                 CONF_DEVICE_TRACKER_STATE_SOURCE, CONF_DISPLAY_GPS_LAT_LONG,
-                                CONF_PASSWORD_SRP_ENABLED, CONF_CENTER_IN_ZONE,
+                                CONF_CENTER_IN_ZONE,
                                 CONF_DISCARD_POOR_GPS_INZONE, CONF_WAZE_USED, CONF_WAZE_REGION,
                                 CONF_WAZE_MAX_DISTANCE, CONF_WAZE_MIN_DISTANCE, CONF_WAZE_REALTIME,
                                 CONF_WAZE_HISTORY_DATABASE_USED, CONF_WAZE_HISTORY_MAX_DISTANCE,
@@ -126,7 +126,6 @@ def initialize_directory_filenames():
     """ Set up common directories and file names """
 
 
-    # icloud3_config_dir                = f"{DOMAIN}.config"
     icloud3_config_dir                = f"{DOMAIN}"
     Gb.ha_config_directory            = Gb.hass.config.path()
     Gb.ha_storage_directory           = Gb.hass.config.path(STORAGE_DIR)
@@ -354,8 +353,6 @@ def initialize_global_variables():
     Gb.gps_accuracy_threshold       = DEFAULT_GENERAL_CONF[CONF_GPS_ACCURACY_THRESHOLD]
     Gb.old_location_threshold       = DEFAULT_GENERAL_CONF[CONF_OLD_LOCATION_THRESHOLD] * 60
     Gb.old_location_adjustment      = DEFAULT_GENERAL_CONF[CONF_OLD_LOCATION_ADJUSTMENT] * 60
-    # Gb.password_srp_enabled         = DEFAULT_TRACKING_CONF[CONF_PASSWORD_SRP_ENABLED]
-
     Gb.tfz_tracking_max_distance    = DEFAULT_GENERAL_CONF[CONF_TFZ_TRACKING_MAX_DISTANCE]
 
     Gb.is_waze_dist_method_used    = True
@@ -418,8 +415,6 @@ def set_global_variables_from_conf_parameters(evlog_msg=True):
         if Gb.www_evlog_js_directory not in Gb.conf_profile[CONF_PICTURE_WWW_DIRS]:
             list_add(Gb.conf_profile[CONF_PICTURE_WWW_DIRS], Gb.www_evlog_js_directory)
         Gb.picture_www_dirs             = Gb.conf_profile[CONF_PICTURE_WWW_DIRS]
-
-        Gb.password_srp_enabled         = Gb.conf_tracking[CONF_PASSWORD_SRP_ENABLED]
 
         Gb.um                           = Gb.conf_general[CONF_UNIT_OF_MEASUREMENT]
         Gb.time_format_12_hour          = Gb.conf_general[CONF_TIME_FORMAT].startswith('12')
@@ -1505,6 +1500,11 @@ def log_into_apple_accounts():
         # alerts. Post them again for an AppleAcct that still needs an Auth Code.
         if AppleAcct:
             AppleAcct.was_ha_display_orange_reauth_button_sent = False
+
+            # The AppleAcct and its session are reused ('Already logged in'). Remount the
+            # session's adapters in case 'icloud_requests_use_ipv4' was changed in Configure
+            if getattr(AppleAcct, 'iCloudSession', None):
+                AppleAcct.iCloudSession.mount_adapters()
 
         # Initial check to see if AppleAcct is available
         can_reuse_AppleAcct = (

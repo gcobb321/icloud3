@@ -23,7 +23,7 @@ from ..const_config     import (CONF_PARAMETER_TIME_STR, CONF_PICTURE_WWW_DIRS, 
                                 CONF_APPLE_ACCT, CONF_AADEV_NAME, CONF_AADEV_DEVICE_ID,
                                 CONF_USERNAME, CONF_FAMSHR_NAME, CONF_FAMSHR_DEVICE_ID,
                                 CONF_MOBILE_APP_DEVICE, CONF_IOSAPP_DEVICE, CONF_TRACKING_MODE,
-                                CONF_PASSWORD_SRP_ENABLED, CONF_EXCLUDED_SENSORS, CONF_PICTURE,
+                                CONF_EXCLUDED_SENSORS, CONF_PICTURE,
                                 CONF_INZONE_INTERVAL, CONF_TRACK_FROM_ZONES, CONF_DISPLAY_TEXT_AS,
                                 CONF_TRACK_FROM_BASE_ZONE, CF_DEFAULT_IC3_CONF_FILE,
                                 DEFAULT_PROFILE_CONF, DEFAULT_TRACKING_CONF, DEFAULT_GENERAL_CONF,
@@ -997,7 +997,8 @@ def post_tracked_device_alerts():
 #--------------------------------------------------------------------
 def verify_apple_accts_have_tracked_device(changed_devicename=None):
     '''
-    Every Apple Account must have at least one tracked device. An account is only
+    An Apple Account with Monitored devices must have at least one Tracked device
+    (an account whose devices are all Inactive, or with no devices, is ok). An account is only
     refreshed when one of its tracked devices needs a location. Without one, its
     token expires and every refresh needs a Password signin (keep alive, retries).
 

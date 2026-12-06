@@ -5,6 +5,7 @@ from ...const               import (IPHONE, IPAD, IPAD_CELL, MAC, WATCH, WATCH_W
                                     PICTURE_WWW_STANDARD_DIRS, )
 from ...const_config        import (CONF_PICTURE_WWW_DIRS, CONF_EVLOG_CARD_DIRECTORY,
                                     CONF_EVLOG_BTNCONFIG_URL, CONF_TRACK_FROM_BASE_ZONE_USED,
+                                    CONF_ICLOUD_REQUESTS_USE_IPV4,
                                     CONF_TRACK_FROM_BASE_ZONE, CONF_TRACK_FROM_HOME_ZONE,
                                     CONF_INZONE_INTERVALS, CONF_UNIT_OF_MEASUREMENT,
                                     CONF_TIME_FORMAT, CONF_MAX_INTERVAL, CONF_OFFLINE_INTERVAL,
@@ -46,6 +47,7 @@ import voluptuous as vol
 #       - form_away_time_zone
 #       - form_tracking_parameters
 #       - form_format_settings
+#       - form_operational_parameters
 #       - form_inzone_intervals
 #       - form_waze_main
 #       - form_special_zones
@@ -148,7 +150,7 @@ def form_tracking_parameters(self):
 
 
 #<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
-#              FORMAT SETTINGS & ICLOUD3 DIRECTORIES
+#              FORMAT SETTINGS
 #<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
 def form_format_settings(self):
     self.actions_list = ACTION_LIST_ITEMS_SAVE_MENU.copy()
@@ -159,14 +161,6 @@ def form_format_settings(self):
         Gb.conf_profile[CONF_PICTURE_WWW_DIRS] = []
 
     return vol.Schema({
-        vol.Optional(CONF_DISPLAY_ZONE_FORMAT,
-                    default=utils_cf.option_parm_to_text(self, CONF_DISPLAY_ZONE_FORMAT, display_zone_format_options)):
-                    selector.SelectSelector(selector.SelectSelectorConfig(
-                        options=dict_value_to_list(display_zone_format_options), mode='dropdown')),
-        vol.Optional(CONF_DEVICE_TRACKER_STATE_SOURCE,
-                    default=utils_cf.option_parm_to_text(self, CONF_DEVICE_TRACKER_STATE_SOURCE, DEVICE_TRACKER_STATE_SOURCE_OPTIONS)):
-                    selector.SelectSelector(selector.SelectSelectorConfig(
-                        options=dict_value_to_list(DEVICE_TRACKER_STATE_SOURCE_OPTIONS), mode='dropdown')),
         vol.Optional(CONF_UNIT_OF_MEASUREMENT,
                     default=utils_cf.option_parm_to_text(self, CONF_UNIT_OF_MEASUREMENT, UNIT_OF_MEASUREMENT_OPTIONS)):
                     selector.SelectSelector(selector.SelectSelectorConfig(
@@ -175,26 +169,21 @@ def form_format_settings(self):
                     default=utils_cf.option_parm_to_text(self, CONF_TIME_FORMAT, TIME_FORMAT_OPTIONS)):
                     selector.SelectSelector(selector.SelectSelectorConfig(
                         options=dict_value_to_list(TIME_FORMAT_OPTIONS), mode='dropdown')),
-        vol.Optional(CONF_PICTURE_WWW_DIRS,
-                    default=Gb.conf_profile[CONF_PICTURE_WWW_DIRS] or self.www_directory_list):
-                    cv.multi_select(six_item_list(self.www_directory_list)),
         vol.Optional(CONF_DISPLAY_GPS_LAT_LONG,
                     default=Gb.conf_general[CONF_DISPLAY_GPS_LAT_LONG]):
                     # cv.boolean,
                     selector.BooleanSelector(),
-
-        vol.Optional('evlog_header',
-                    default=IC3_DIRECTORY_HEADER):
-                    # cv.multi_select([IC3_DIRECTORY_HEADER]),
+        vol.Optional(CONF_PICTURE_WWW_DIRS,
+                    default=Gb.conf_profile[CONF_PICTURE_WWW_DIRS] or self.www_directory_list):
+                    cv.multi_select(six_item_list(self.www_directory_list)),
+        vol.Optional(CONF_DISPLAY_ZONE_FORMAT,
+                    default=utils_cf.option_parm_to_text(self, CONF_DISPLAY_ZONE_FORMAT, display_zone_format_options)):
                     selector.SelectSelector(selector.SelectSelectorConfig(
-                        options=[IC3_DIRECTORY_HEADER], mode='list')),
-        vol.Optional(CONF_EVLOG_CARD_DIRECTORY,
-                    default=utils_cf.parm_or_error_msg(self, CONF_EVLOG_CARD_DIRECTORY, conf_group=CF_PROFILE)):
+                        options=dict_value_to_list(display_zone_format_options), mode='dropdown')),
+        vol.Optional(CONF_DEVICE_TRACKER_STATE_SOURCE,
+                    default=utils_cf.option_parm_to_text(self, CONF_DEVICE_TRACKER_STATE_SOURCE, DEVICE_TRACKER_STATE_SOURCE_OPTIONS)):
                     selector.SelectSelector(selector.SelectSelectorConfig(
-                        options=dict_value_to_list(self.www_directory_list), mode='dropdown')),
-        vol.Optional(CONF_EVLOG_BTNCONFIG_URL,
-                    default=f"{utils_cf.parm_or_error_msg(self, CONF_EVLOG_BTNCONFIG_URL, conf_group=CF_PROFILE)} "):
-                    selector.TextSelector(),
+                        options=dict_value_to_list(DEVICE_TRACKER_STATE_SOURCE_OPTIONS), mode='dropdown')),
 
         vol.Optional('action_items',
                     default=utils_cf.default_action_text('save_menu')):
@@ -467,3 +456,37 @@ def form_special_zones(self):
             })
     except Exception as err:
         log_exception(err)
+
+#<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
+#              ICLOUD3 OPERATIONAL PARAMETERS
+#<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
+def form_operational_parameters(self):
+    self.actions_list = ACTION_LIST_ITEMS_SAVE_MENU.copy()
+
+    return vol.Schema({
+        vol.Optional('apple_acct_header',
+                    default=HEADER_LINE_1): "",
+        vol.Optional(CONF_ICLOUD_REQUESTS_USE_IPV4,
+                    default=Gb.conf_tracking[CONF_ICLOUD_REQUESTS_USE_IPV4]):
+                    selector.BooleanSelector(),
+
+        vol.Optional('evlog_header',
+                    default=HEADER_LINE_2): "",
+        vol.Optional(CONF_EVLOG_CARD_DIRECTORY,
+                    default=utils_cf.parm_or_error_msg(self, CONF_EVLOG_CARD_DIRECTORY, conf_group=CF_PROFILE)):
+                    selector.SelectSelector(selector.SelectSelectorConfig(
+                        options=dict_value_to_list(self.www_directory_list), mode='dropdown')),
+        # suggested_value, not default. default='' so a cleared field comes back
+        # as '' instead of HA refilling it with the current value. A blank value is
+        # displayed as ' ' so the field label stays small (strip_spaces removes it).
+        vol.Optional(CONF_EVLOG_BTNCONFIG_URL,
+                    default='',
+                    description={'suggested_value':
+                            utils_cf.parm_or_error_msg(self, CONF_EVLOG_BTNCONFIG_URL, conf_group=CF_PROFILE) or ' '}):
+                    selector.TextSelector(),
+
+        vol.Optional('action_items',
+                    default=utils_cf.default_action_text('save_menu')):
+                    selector.SelectSelector(selector.SelectSelectorConfig(
+                        options=self.actions_list, mode='list')),
+        })

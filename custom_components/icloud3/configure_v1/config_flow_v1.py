@@ -655,6 +655,8 @@ class iCloud3_OptionsFlowHandler_v1(config_entries.OptionsFlow, OptionsFlow_Comm
             return await self.async_step_display_text_as()
         elif self.menu_item == 'tracking_parameters':
             return await self.async_step_tracking_parameters()
+        elif self.menu_item == 'operational_parameters':
+            return await self.async_step_operational_parameters()
         elif self.menu_item == 'inzone_intervals':
             return await self.async_step_inzone_intervals()
         elif self.menu_item == 'waze':

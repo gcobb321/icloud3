@@ -16,7 +16,7 @@ from ...const_config        import (CONF_PICTURE_WWW_DIRS, CONF_DISPLAY_TEXT_AS,
                                     CONF_WAZE_HISTORY_DATABASE_USED,
                                     CONF_WAZE_HISTORY_TRACK_DIRECTION, CONF_STAT_ZONE_STILL_TIME,
                                     CONF_PARAMETER_TIME_STR, CONF_PARAMETER_FLOAT,
-                                    DEFAULT_GENERAL_CONF, CF_GENERAL, CF_TRACKING, )
+                                    DEFAULT_GENERAL_CONF, CF_GENERAL,             CONF_ICLOUD_REQUESTS_USE_IPV4, )
 
 from ...utils.utils         import (instr, is_number, is_empty, isnot_empty, list_to_str, str_to_list,
                                     is_running_in_event_loop, is_between, list_del, list_add,
@@ -46,6 +46,7 @@ from ..const_form_lists     import *
 #       - async_step_special_zones
 #       - async_step_display_text_as
 #       - async_step_display_text_as_update
+#       - async_step_operational_parameters
 #
 #<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
 
@@ -534,3 +535,43 @@ class OptionsFlow_Parameters_Steps:
                         data_schema=forms.form_display_text_as_update(self),
                         errors=self.errors)
 
+
+
+#<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
+#               OPERATIONAL PARAMETERS
+#<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
+    async def async_step_operational_parameters(self, user_input=None, errors=None):
+        user_input = self._unpack_ui_operational_parameters(user_input)
+        user_input, action_item = self.initialize_step('operational_parameters', user_input, errors)
+
+        if user_input is None:
+            await lists.build_www_directory_filter_list(self)
+            return self.async_show_form(step_id='operational_parameters',
+                            data_schema=forms.form_operational_parameters(self),
+                            errors=self.errors)
+
+        if action_item == 'menu':
+            return await self.async_step_menu()
+
+        if utils_cf.no_errors(self):
+            if user_input[CONF_ICLOUD_REQUESTS_USE_IPV4] != \
+                    Gb.conf_tracking[CONF_ICLOUD_REQUESTS_USE_IPV4]:
+                list_add(self.config_parms_update_control, ['restart'])
+
+            self.update_config_file(CF_GENERAL, user_input, action_item)
+            return await self.async_step_menu()
+
+        return self.async_show_form(step_id='operational_parameters',
+                            data_schema=forms.form_operational_parameters(self),
+                            errors=self.errors)
+
+
+#-------------------------------------------------------------------------------------------
+    def _unpack_ui_operational_parameters(self, user_input):
+
+        if user_input is None: return None
+
+        user_input = utils_cf.strip_spaces(user_input, [CONF_EVLOG_BTNCONFIG_URL])
+
+
+        return user_input

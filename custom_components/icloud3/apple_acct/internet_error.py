@@ -4,6 +4,7 @@ from ..const            import (EVLOG_ALERT, EVLOG_ATTENTION, NOT_SET,
                                 APPLE_SERVER_ENDPOINT_IPv4,
                                 ALERT_CRITICAL, ALERT_APPLE_ACCT, ALERT_DEVICE, ALERT_STARTUP, ALERT_OTHER,
                                 NOTIFY)
+from ..const_config     import (CONF_ICLOUD_REQUESTS_USE_IPV4, )
 from ..const_char       import (CRLF, NBSP2, CRLF_DOT, NL3, NL4, RED_ALERT, )
 
 from ..startup          import start_ic3
@@ -486,21 +487,42 @@ class InternetConnection_ErrorHandler:
 
         if Gb.icloud_io_request_secs > 0:
             ipv6_info   = self.ha_system_network_ipv6_info()
-            is_ipv4_url = (Gb.last_url_requested.startswith('https://idmsa.apple.com')
-                            or Gb.last_url_requested.startswith('https://appleid.apple.com')
-                            or Gb.last_url_requested.startswith('https://auth.apple.com'))
+            # The auth urls always use IPv4. All iCloudSession requests use IPv4 when
+            # 'icloud_requests_use_ipv4' is set
+            is_auth_url = Gb.last_url_requested.startswith(
+                                    tuple(APPLE_SERVER_ENDPOINT_IPv4.values()))
+            is_all_ipv4 = Gb.conf_tracking.get(CONF_ICLOUD_REQUESTS_USE_IPV4, False)
 
-            # This should never ovvur since these urls are using IPv4 but check anyway
-            if ipv6_info and is_ipv4_url:
+            # This should never occur since these urls are using IPv4 but check anyway
+            if ipv6_info and is_auth_url:
                 alert_msg =(f"{RED_ALERT}IPv6 DETECTED > Apple Authentication "
                             f"server does not support IPv6 requests."
+                            f" HA Network setting for IPv6 "
+                            f"`{ipv6_info[0]}` is `{ipv6_info[1]}`.")
+            elif ipv6_info and is_all_ipv4:
+                _host = Gb.last_url_requested.split('/')[2] \
+                            if Gb.last_url_requested.count('/') >= 2 else Gb.last_url_requested
+                alert_msg =(f"{RED_ALERT}ERROR REQUESTING APPLE DATA > "
+                            f"The request to `{_host}` failed. "
+                            f"Apple requests are set to use IPv4 only "
+                            f"(Configure > iCloud3 Operational Parameters > "
+                            f"Always Use IPv4)."
                             f" HA Network setting for IPv6 "
                             f"`{ipv6_info[0]}` is `{ipv6_info[1]}`.")
             else:
                 alert_msg =(f"{RED_ALERT}ERROR REQUESTING APPLE DATA > "
                             f"Either an error occurred sending "
-                            f"the the Authentication or Location request "
+                            f"the Authentication or Location request "
                             f"or the Apple location server did not respond.")
+
+                # IPv6 is enabled and the IPv4 parameter is off (it is on only when
+                # ipv6_info is empty here). Suggest forcing IPv4 for the Apple requests.
+                if ipv6_info:
+                    alert_msg +=(f" HA Network setting for IPv6 "
+                                f"`{ipv6_info[0]}` is `{ipv6_info[1]}`. If this "
+                                f"continues, try sending Apple requests over IPv4 only "
+                                f"(Configure > iCloud3 Operational Parameters > "
+                                f"Always Use IPv4).")
             # alert_msg+=(f"{CRLF}1. Go to HA Devices & settings > System > Network"
             #             f"{CRLF}2. Change IPv6 to `disabled`. Then Restart HA")
             post_alert(alert_msg)

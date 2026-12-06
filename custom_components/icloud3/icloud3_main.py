@@ -39,7 +39,7 @@ from .const             import (HOME, NOT_HOME, HOME_FNAME,
 from .const_config      import (CONF_USERNAME, CONF_PASSWORD, ARRIVAL_TIME, INTERVAL, NEXT_UPDATE,
                                 CONF_LOG_LEVEL, )
 from .const_char        import (RARROW, LT, NBSP3, CLOCK_FACE, RED_STOP, BATTERY_ICON, BATTERY_ICON_LOW,
-                                LINK, CRLF, DOT, LDOT2, CRLF_DOT,
+                                LINK, CRLF, DOT, LDOT2, CRLF_DOT, CRLF_SP8_DOT,
                                 CRLF_LDOT, CRLF_LBDOT, CRLF_LHDOT, CRLF_HDOT2, CRLF_LX,
                                 CRLF_LRED_ALERT, CRLF_LDIAMOND, CRLF_LASTERISK, NBSP, RED_ALERT, )
 from .const_sensor      import (SENSOR_LIST_DISTANCE, )
@@ -697,9 +697,10 @@ class iCloud3:
         elif Device.is_tracking_resumed:
             Device.tracking_status = TRACKING_NORMAL
         elif Device.loc_data_latitude == 0.0:
-            # No location yet (initial locate, device Pending/offline). Every Apple Acct has
-            # a tracked device (config_file._verify_apple_accts_have_tracked_device), its
-            # refreshes update this device
+            # No location yet (initial locate, device Pending/offline). An Apple Acct with a
+            # Monitored device always has a Tracked device
+            # (config_file._verify_apple_accts_have_tracked_device), its refreshes update
+            # this device
             return
         elif Device.is_next_update_time_reached is False:
             Device.calculate_distance_moved()
@@ -1415,8 +1416,8 @@ class iCloud3:
 
         if Gb.version_hacs:
             store_fname = 'Marketplace' if mp.IS_HA_MARKETPLACE_VERSION else 'HACS'
-            general_alert_msg += (  f"{GB_ALERT}iCloud3 {Gb.version_hacs} is on {store_fname}, "
-                                    f"you are running v{Gb.version}")
+            general_alert_msg += (  f"{GB_ALERT}iCloud3 update is available on {store_fname}"
+                                    f"{CRLF_SP8_DOT}Running v{Gb.version}, Available-{Gb.version_hacs}")
         general_alert_msg += TEST.test_controls_enabled_msg()
 
         # Alerts with an open HA Repairs issue are listed at the end

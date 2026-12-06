@@ -17,7 +17,7 @@ while the other one is installed (integration_owned), HACS did.
 '''
 
 from ..global_variables     import GlobalVariables as Gb
-from ..const                import (DOMAIN, EVLOG_ALERT, )
+from ..const                import (DOMAIN, EVLOG_ALERT, EVLOG_NOTICE, )
 from ..const_char           import (CRLF_DOT, )
 
 from ..utils.messaging      import (log_info_msg, log_exception, post_event, post_config_error,
@@ -161,8 +161,8 @@ def check_icloud3_update_available():
 
         store_domain, _entity_id = repo_update_entity(IC3_REPO_ID) #if ic3_latest else IC3_BETA_REPO_ID)
         store_fname   = STORE_FNAME.get(store_domain, 'HACS')
-        post_event( f"{EVLOG_ALERT}"
-                    f"A new version of iCloud3 is available on {store_fname}"
+        post_event( f"{EVLOG_NOTICE}"
+                    f"iCloud3 update is available on {store_fname}"
                     f"{CRLF_DOT}Running-v{Gb.version}, "
                     f"Available-{ic3_latest}")
 

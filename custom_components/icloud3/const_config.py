@@ -77,9 +77,7 @@ DEFAULT_PROFILE_CONF = {
 #--------------------------------------------------------------------
 CONF_ENCODE_PASSWORD            = 'encode_password'
 CONF_SERVER_LOCATION_NEEDED     = 'apple_server_location_needed'
-CONF_PASSWORD_SRP_ENABLED       = 'password_srp_enabled'
-CONF_ICLOUD_SERVER_ENDPOINT_SUFFIX = 'icloud_server_endpoint_suffix'
-CONF_SETUP_ICLOUD_SESSION_EARLY = 'setup_icloud_session_early'
+CONF_ICLOUD_REQUESTS_USE_IPV4   = 'icloud_requests_use_ipv4'
 CONF_DATA_SOURCE                = 'data_source'
 CONF_APPLE_ACCOUNTS             = 'apple_accounts'
 CONF_DEVICES                    = 'devices'
@@ -87,10 +85,8 @@ CONF_DEVICENAME                 = 'device_name'
 
 DEFAULT_TRACKING_CONF = {
         CONF_ENCODE_PASSWORD: True,
-        CONF_ICLOUD_SERVER_ENDPOINT_SUFFIX: '',
+        CONF_ICLOUD_REQUESTS_USE_IPV4: False,
         CONF_SERVER_LOCATION_NEEDED: False,
-        CONF_SETUP_ICLOUD_SESSION_EARLY: True,
-        CONF_PASSWORD_SRP_ENABLED: True,
         CONF_DATA_SOURCE: f'{ICLOUD},{MOBAPP}',
         CONF_APPLE_ACCOUNTS: [],
         CONF_DEVICES: [],
@@ -102,7 +98,6 @@ DEFAULT_TRACKING_CONF = {
 #     CONF_APPLE_ACCTS
 #--------------------------------------------------------------------
 CONF_USERNAME           = 'username'
-# CONF_APPLE_ID           = 'apple_id'
 CONF_APPLE_ACCOUNT      = 'apple_account'
 CONF_APPLE_ACCT         = 'apple_account'
 CONF_PASSWORD           = 'password'
@@ -169,7 +164,6 @@ CONF_INZONE_INTERVAL            = 'inzone_interval'
 CONF_FIXED_INTERVAL             = 'fixed_interval'
 CONF_UNIQUE_ID                  = 'unique_id'
 CONF_EVLOG_DISPLAY_ORDER        = 'evlog_display_order'
-# CONF_STAT_ZONE_FNAME            = 'stat_zone_fname'
 
 CONF_ZONE                       = 'zone'
 CONF_COMMAND                    = 'command'

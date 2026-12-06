@@ -45,7 +45,8 @@ MENU_1 = {
         'display_text_as':      'DISPLAY TEXT AS → Event Log Text Replacement',
         'waze':                 'WAZE ROUTE DISTANCE, TIME & HISTORY → Specify how the Waze Route Server is used and enable the Waze Tracking History Database',
         'special_zones':        'SPECIAL ZONES → Configure special zone handling - Delay zone enter triggers, Set up Stationary Zones for non-moving devices, Override the Home zone',
-        'inzone_intervals':     'INZONE INTERVALS → Change the Default inZone Intervals for various device types used when adding a new device',
+        # 'inzone_intervals':     'INZONE INTERVALS → Change the Default inZone Intervals for various device types used when adding a new device',
+        'operational_parameters': 'OPERATIONAL PARAMETERS → Change special parameters used to specify how iCloud3 operates (Rarely Used)',
         'analytics':            'ICLOUD3 ANALYTICS → Enable Sending Analytics Data to the iCloud3 Analytics Database',
 }
 MENU_1_ACTIONS = {
@@ -601,8 +602,11 @@ TRK_FROM_HOME_ZONE_HEADER =(
         "location (vacation house, second home, parent's house, etc.). This is a global setting "
         "that overrides the Primary Track-from-Home Zone assigned to an individual Device on the Update "
         "Devices screen.")
-IC3_DIRECTORY_HEADER = (
-        "Change the directory containing the Event Log Custom Card File (event-log-card.js). Set the `Gear` URL for the `HA Devices & Svcs → iCloud3 Config screen`")
+# IC3_DIRECTORY_HEADER = (
+#         "Change the directory containing the Event Log Custom Card File (event-log-card.js). Set the `Gear` URL for the `HA Devices & Svcs → iCloud3 Config screen`")
+HEADER_LINE_1 = ""
+HEADER_LINE_2 = ""
+HEADER_LINE_3 = ""
 DATA_SOURCE_ICLOUD_HDR = (
         "APPLE ACCOUNT → Location data is provided by devices in the Family Sharing list")
 DATA_SOURCE_MOBAPP_HDR = (
@@ -613,4 +617,3 @@ ANALYTICS_ENABLED_HDR = (
 
 
 #<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<→→→→→→→→→→→→→→→→→→→→→→→→→→→→→→→→→→→→→→→→
-
