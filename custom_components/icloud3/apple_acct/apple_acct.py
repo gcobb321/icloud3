@@ -1575,6 +1575,9 @@ class AppleAcctManager(object):
 
         headers = HEADERS.copy()
         headers["X-Apple-OAuth-State"] = self.client_id
+        # Apple refuses signin/init with a 503 when this header is missing (since
+        # 12/11/2026). It has the same value as X-Apple-OAuth-State.
+        headers["X-Apple-Frame-Id"] = self.client_id
 
         if self.session_data.get("scnt"):
             self.scnt = self.session_data.get("scnt") or self.token_pw_data.get("scnt")
