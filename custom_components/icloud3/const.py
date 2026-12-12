@@ -9,7 +9,7 @@
 #                        This service will send a message to the selected device
 #
 #<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
-VERSION                         = '3.8.2'
+VERSION                         = '3.8.3'
 VERSION_BETA                    = ''
 #-----------------------------------------
 DOMAIN                          = 'icloud3'
@@ -270,6 +270,7 @@ HTTP_RESPONSE_CODES = {
         450: 'Reauth',
         500: 'Apple server error, request refused, try again later',
         503: 'Apple server refused password validation request',
+        503.9: 'Apple signin server refused the connection',
 }
 
 # Apple Acct keep alive (apple_acct_support.keep_apple_accts_alive). Refresh every acct
@@ -282,8 +283,14 @@ HTTP_RESPONSE_CODES = {
 APPLE_ACCT_KEEPALIVE_SECS        = 3600
 APPLE_ACCT_LOGIN_RETRY_SECS      = [900, 1800, 3600]
 APPLE_ACCT_LOGIN_RETRY_5XX_SECS  = [3600, 7200, 14400]
-APPLE_ACCT_LOGIN_RETRY_5XX_CODES = [500, 502, 503, 504]
 APPLE_ACCT_SRP_RETRY_MIN_GAP_SECS = 1800
+# The Apple signin server (idmsa) dropped the connection while another Apple server answered
+# within SIGNIN_CONN_REFUSED_RESPONSE_SECS. Apple is refusing the signin, the Internet is up.
+# Not an Internet Connection Error, the login failed and is retried on the 5xx schedule
+# (12/11, signin/init ConnectionError after Apple's 503s)
+SIGNIN_CONN_REFUSED_CODE          = 503.9
+SIGNIN_CONN_REFUSED_RESPONSE_SECS = 60
+APPLE_ACCT_LOGIN_RETRY_5XX_CODES = [500, 502, 503, 504, SIGNIN_CONN_REFUSED_CODE]
 # A failed startup login is not retried for these, the user has to fix the acct (403 locked
 # or unknown acct, 423 too many codes). 401 (invalid password) is retried once
 APPLE_ACCT_LOGIN_NO_RETRY_CODES = [403, 423]

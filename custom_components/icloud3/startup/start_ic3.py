@@ -3274,6 +3274,12 @@ def _build_apple_acct_info_section(devicename, Device):
             and _AppleAcct.is_location_data_refused):
         icloud_dname_msg = f" {RED_ALERT}NO APPLE LOCATION DATA (Code-450)"
 
+    # The login failed, there is no device list to check it against (12/11, 503)
+    elif (_AppleAcct is not None
+            and Device.verified_ICLOUD is False
+            and _AppleAcct.login_successful is False):
+        icloud_dname_msg = f" {RED_ALERT}APPLE ACCT LOGIN FAILED"
+
     elif (_AppleAcct is not None
             and Device.verified_ICLOUD is False):
         icloud_dname_msg = ERR_NOT_IN_AA

@@ -197,9 +197,9 @@ def request_icloud_data_update(Device):
         if Device.icloud_update_reason or Device.is_force_icloud_update:
             Device.is_aadevdata_useable = update_AADev_data(Device)
 
-            if Gb.internet_error:
-                for _Device in Gb.Devices:
-                    _Device.pause_tracking()
+            # The internet error handler stops the Apple requests, tracking is not
+            # paused so the Mobile App updates are still processed (12/12)
+            if Gb.InternetError.is_active:
                 return False
 
             # Retry in an error occurs

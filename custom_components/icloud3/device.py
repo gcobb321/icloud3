@@ -1468,11 +1468,9 @@ class iCloud3_Device(TrackerEntity):
             self.tracking_status = TRACKING_PAUSED
             self.set_button_prefix_icon(RED_STOP)
 
-            msg = RED_ALERT
-            if Gb.internet_error: msg += 'OFFLINE'
-            else:                 msg += PAUSED
-
-            self.write_ha_sensor_state(NEXT_UPDATE, msg)
+            # An Internet Connection Error does not pause tracking (it shows OFFLINE),
+            # a pause is the user's or Configure's
+            self.write_ha_sensor_state(NEXT_UPDATE, f"{RED_ALERT}{PAUSED}")
 
             self.display_info_msg()
 

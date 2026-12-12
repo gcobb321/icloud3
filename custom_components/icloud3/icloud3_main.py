@@ -604,7 +604,10 @@ class iCloud3:
         if Gb.this_update_secs > Device.passthru_zone_timer:
             Device.reset_passthru_zone_delay()
 
+        # Internet Connection Error, no Apple requests. The MobApp update for this device
+        # was already done (_main_5sec_loop_update_tracked_devices_mobapp) (12/12)
         if (Device.is_tracking_paused
+                or Gb.InternetError.is_active
                 or icloud_data_handler.no_icloud_update_needed_tracking(Device)
                 or icloud_data_handler.no_icloud_update_needed_setup(Device)):
             return
@@ -618,6 +621,11 @@ class iCloud3:
 
         # Update device info. Get data from iCloud
         icloud_data_handler.request_icloud_data_update(Device)
+
+        # The request found an Internet Connection Error. Wait for the error handler,
+        # do not start the old location error retries
+        if Gb.InternetError.is_active:
+            return
 
         # Test forcing Away --> Home with home_zone HA config override
         # if time_now_secs() > Gb.started_secs + 120:
@@ -724,7 +732,8 @@ class iCloud3:
         in the next 10-seconds
         '''
         if (Gb.use_data_source_ICLOUD is False
-                or Gb.is_all_tracking_paused):
+                or Gb.is_all_tracking_paused
+                or Gb.InternetError.is_active):
             return
         # if Gb.AppleAcct is None:
         #     return
@@ -1623,9 +1632,11 @@ class iCloud3:
         without the age to make sure it goes away. The age may be for a non-Home
         zone but displat it in the Home zone sensor.
         '''
+        # The NEXT_UPDATE sensor shows OFFLINE during an Internet Connection Error
         if (Gb.use_data_source_ICLOUD is False
                 or Device.is_data_source_ICLOUD is False
-                or Device.is_tracking_paused):
+                or Device.is_tracking_paused
+                or Gb.InternetError.is_active):
             return
 
         try:

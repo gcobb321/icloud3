@@ -4,7 +4,7 @@ from ..const            import (EVLOG_ALERT, EVLOG_ATTENTION, NOT_SET,
                                 APPLE_SERVER_ENDPOINT_IPv4,
                                 ALERT_CRITICAL, ALERT_APPLE_ACCT, ALERT_DEVICE, ALERT_STARTUP, ALERT_OTHER,
                                 NOTIFY)
-from ..const_config     import (CONF_ICLOUD_REQUESTS_USE_IPV4, )
+from ..const_config     import (CONF_ICLOUD_REQUESTS_USE_IPV4, NEXT_UPDATE, )
 from ..const_char       import (CRLF, NBSP2, CRLF_DOT, NL3, NL4, RED_ALERT, )
 
 from ..startup          import start_ic3
@@ -99,12 +99,29 @@ class InternetConnection_ErrorHandler:
         self.log_level_save = Gb.log_level
         start_ic3.set_log_level('rawdata')
 
+        # Tracking is not paused. Only the Apple requests stop (icloud3_main and
+        # icloud_data_handler check Gb.internet_error) and Waze is not called. The Mobile
+        # App updates reach HA over the local network and are still processed. Pausing
+        # all devices dropped them and the recovery resumed devices the user had
+        # paused (12/12)
         for Device in Gb.Devices:
-            Device.pause_tracking()
+            if Device.is_tracking_paused is False and Device.is_data_source_ICLOUD:
+                Device.write_ha_sensor_state(NEXT_UPDATE, f"{RED_ALERT}OFFLINE")
 
         self.update_internet_connection_status_msg()
         self.schedule_next_status_check()
         self.update_internet_connection_status_msg()
+
+#----------------------------------------------------------------------------
+    @property
+    def is_active(self):
+        '''
+        The error is set or the handler is still running. The status check clears
+        Gb.internet_error when the Internet test passes so its own refreshClient can be
+        sent. Apple has not answered yet, the tracking loop must not send its Apple
+        requests until the handler ends (refreshClient sent during the error 12/12)
+        '''
+        return Gb.internet_error or self.cancel_status_check_timer_fct is not None
 
 #----------------------------------------------------------------------------
     def schedule_next_status_check(self):
@@ -326,10 +343,28 @@ class InternetConnection_ErrorHandler:
                 return False
 
             try:
+                iCloudSession = AppleAcct.iCloudSession
+                response_cnt  = iCloudSession.response_cnt if iCloudSession else 0
+
                 was_data_refreshed = AppleAcct.refresh_icloud_data()
                 if was_data_refreshed is False:
                     self.icloud3_restart_needed = True
                     return False
+
+                # refresh_icloud_data returns True even when its request got no answer
+                # (connection error). Apple did not answer, the Internet is still down.
+                if iCloudSession and iCloudSession.response_cnt == response_cnt:
+                    log_info_msg(f"Internet Error Handler > {AppleAcct.apple_user}, "
+                                f"No response from Apple")
+                    return False
+
+                # Apple answered so the Internet is up, but the reauth failed (token 421,
+                # Password signin refused or paused). Do not wait for the login here, the
+                # keep alive login retry signs in again. It does not run while
+                # Gb.internet_error is set (12/11)
+                if AppleAcct.login_successful is False:
+                    log_info_msg(f"Internet Error Handler > {AppleAcct.apple_user}, "
+                                f"Apple responded, Login Failed, Left to the Login Retry")
 
             except Exception as err:
                 log_exception(err)
@@ -370,8 +405,18 @@ class InternetConnection_ErrorHandler:
             event_msg =(f"Internet Connection Available at {secs_to_time(time_now_secs())}, "
                         f"Down for-{format_age(self.internet_went_offline_secs, xago=False)}")
 
+            # Tracking was not paused, nothing to resume. Devices whose next update time
+            # passed during the error are updated by the next 5-sec loop. Replace the
+            # OFFLINE msg with the next update time
             for Device in Gb.Devices:
-                Device.resume_tracking()
+                try:
+                    if (Device.is_tracking_paused is False
+                            and Device.is_data_source_ICLOUD
+                            and Device.FromZone_NextToUpdate):
+                        Device.write_ha_sensor_state(NEXT_UPDATE,
+                                    Device.FromZone_NextToUpdate.sensors[NEXT_UPDATE])
+                except Exception as err:
+                    log_exception(err)
 
         if mins_since(self.internet_went_offline_secs) <= 1:
             event_msg =(f"Internet Connection Error at "
@@ -407,7 +452,7 @@ class InternetConnection_ErrorHandler:
 
         post_greenbar_msg(
                 f"Internet Error detected at "
-                f"{format_time_age(self.internet_error_secs, xago=True)}, Trk Paused"
+                f"{format_time_age(self.internet_error_secs, xago=True)}, Apple Requests Paused"
                 f"{CRLF}{mode_msg} "
                 f"#{self.status_check_cnt+1} > "
                 f"{self.status_check_secs:0>2}s"
@@ -546,7 +591,8 @@ class InternetConnection_ErrorHandler:
             _display_msg = self.internet_error_msg
 
         post_alert( f"INTERNET ERROR DETECTED > "
-                    f"Checking status every 20-secs, Tracking Paused, "
+                    f"Checking status every 20-secs, Apple location requests are paused, "
+                    f"Mobile App updates are still processed, "
                     f"{_display_msg}, "
                     f"Error Code-{self.internet_error_code}, Possible causes:"
                     f"{CRLF_DOT}An Internet Conn Error (Internet, WiFi, Router is down)"

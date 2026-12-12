@@ -76,6 +76,8 @@ class iCloud_HwKey():
             "X-Apple-OAuth-Response-Mode": "web_message",
             "X-Apple-OAuth-Response-Type": "code",
             "X-Apple-OAuth-State": self.AppleAcct.client_id,
+            # Required on Apple signin requests since 12/11/2026 (PR #756, Issue #755)
+            "X-Apple-Frame-Id": self.AppleAcct.client_id,
             "X-Apple-Widget-Key": "d39ba9916b7251055b22c7f910e2ea796ee65e98b2ddecea8f5dde8d9d1a815d",
         }
         if AppleAcct.session_data.get("scnt"):

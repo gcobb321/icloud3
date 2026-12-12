@@ -15,7 +15,7 @@ from ...const_config        import (CONF_PICTURE_WWW_DIRS, CONF_DISPLAY_TEXT_AS,
                                     CONF_WAZE_USED, CONF_WAZE_SERVER,
                                     CONF_WAZE_HISTORY_DATABASE_USED,
                                     CONF_WAZE_HISTORY_TRACK_DIRECTION, CONF_STAT_ZONE_STILL_TIME,
-                                    CONF_PARAMETER_TIME_STR, CONF_PARAMETER_FLOAT,
+                                    CONF_CONFIG_FLOW_VERSION,
                                     DEFAULT_GENERAL_CONF, CF_GENERAL,             CONF_ICLOUD_REQUESTS_USE_IPV4, )
 
 from ...utils.utils         import (instr, is_number, is_empty, isnot_empty, list_to_str, str_to_list,
@@ -571,6 +571,9 @@ class OptionsFlow_Parameters_Steps:
 
         if user_input is None: return None
 
+        user_input = utils_cf.option_text_to_parm( user_input,
+                                                        CONF_CONFIG_FLOW_VERSION,
+                                                        CONFIG_FLOW_VERSION_OPTIONS)
         user_input = utils_cf.strip_spaces(user_input, [CONF_EVLOG_BTNCONFIG_URL])
 
 

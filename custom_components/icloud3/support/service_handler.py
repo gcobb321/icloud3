@@ -348,8 +348,9 @@ def update_service_handler(action_entry=None, action_fname=None, devicename=None
                 Device.pause_tracking()
 
         elif action == CMD_RESUME:
-            Gb.InternetError.reset_internet_error(reset_test_control_flags=True)
-
+            # Resume only undoes a Pause. An Internet Connection Error does not pause
+            # tracking (12/12), its handler clears the error when Apple answers. Resetting
+            # it here cleared it while the Internet was still down (and the test flags)
             Gb.is_all_tracking_paused = False
             Gb.all_tracking_paused_secs = 0
             Gb.EvLog.display_user_message('', clear_greenbar_msg=True)

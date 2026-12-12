@@ -59,7 +59,7 @@ FILTER_FIELDS = [
         'dsWebAuthToken', 'accountCountryCode', 'extended_login', 'trustToken', 'trustTokens',
         'data', 'json', 'headers', 'params', 'url', 'retry_cnt', 'retried', 'retry', '#',
         'code', 'ok', 'method', 'fmly', 'shouldLocate', 'selectedDevice', 'membersInfo',
-        'X-Apple-OAuth-State', 'X-Apple-ID-Session-Id', 'Accept', 'Authorization',
+        'X-Apple-OAuth-State', 'X-Apple-Frame-Id', 'X-Apple-ID-Session-Id', 'Accept', 'Authorization',
         # scnt pairs with X-Apple-ID-Session-Id to identify the idmsa signin
         # session. Logged so a rejected /appleauth/auth request can be checked
         # for whether the session headers were actually attached to it.

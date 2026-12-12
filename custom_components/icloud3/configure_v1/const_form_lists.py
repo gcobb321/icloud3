@@ -415,6 +415,10 @@ UNIT_OF_MEASUREMENT_OPTIONS = {
         'mi':       'Imperial (mi, ft)',
         'km':       'Metric (km, m)'
         }
+CONFIG_FLOW_VERSION_OPTIONS = {
+        1:    'VERSION 1, ORIGINAL - Configure screens are organized by Menus & Items',
+        #2:    'VERSION 2, EXPERIMENTAL - Configure screens are organized by Item & Activity'
+        }
 TIME_FORMAT_OPTIONS = {
         '12-hour':  '12-hour Time Format (9:05:30a, 4:40:15p)',
         '24-hour':  '24-hour Time Format (09:05:30, 16:40:15)'

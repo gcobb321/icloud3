@@ -20,13 +20,15 @@ used by iCloud3.
 
 from ..global_variables     import GlobalVariables as Gb
 from ..const                import (EVLOG_ALERT, APPLE_SERVER_ENDPOINT, APPLE_SERVER_ENDPOINT_IPv4,
-                                    HTTP_RESPONSE_CODES, )
+                                    HTTP_RESPONSE_CODES,
+                                    SIGNIN_CONN_REFUSED_CODE, SIGNIN_CONN_REFUSED_RESPONSE_SECS, )
 from ..const_config         import (CONF_ICLOUD_REQUESTS_USE_IPV4, )
 from ..const_char           import (CRLF_DOT, )
 from ..utils.utils          import (instr, is_empty, isnot_empty, list_add, list_del, list_to_str,
                                     is_running_in_event_loop, )
 from ..utils.file_io        import (save_json_file, )
-from ..utils.time_util      import (time_now,  time_now_secs, secs_to_time, format_time_age, )
+from ..utils.time_util      import (time_now,  time_now_secs, secs_to_time, format_time_age,
+                                    secs_since, )
 from ..utils.messaging      import (_log, _evlog, post_event, post_alert, post_error_msg, post_rawdata,
                                     log_info_msg, log_error_msg, log_debug_msg, log_warning_msg,
                                     log_exception, )
@@ -204,6 +206,11 @@ class iCloudSession(Session):
         self.response_code = 0
         self.response_ok   = True
         self.data          = {}
+
+        # An HTTP response was received from Apple (any status code). Used to tell an Apple
+        # server refusing the connection from an Internet Connection Error
+        self.last_response_secs = 0
+        self.response_cnt       = 0
 
         super().__init__()
 
@@ -404,6 +411,8 @@ class iCloudSession(Session):
             else:
                 request_start_secs = monotonic()
                 response = Session.request(self, method, url, **kwargs)
+                self.last_response_secs = time_now_secs()
+                self.response_cnt      += 1
                 self._track_request_time_and_450(url, response, monotonic() - request_start_secs)
 
             try:
@@ -451,6 +460,18 @@ class iCloudSession(Session):
                 requests.exceptions.URLRequired,
                 OSError,
                 ) as err:
+
+            # The Apple signin server dropped the connection but another Apple server just
+            # answered. The login failed, the Internet is up (12/11 17:53, signin/init
+            # ConnectionError while accountLogin got a 421 the same second)
+            if self._is_signin_connection_refused(url):
+                self.response_code = SIGNIN_CONN_REFUSED_CODE
+                self.response_ok   = False
+                self._post_apple_rawdata(url, f" ({type(err).__name__})", code_desc='Refused')
+                log_info_msg(   f"{self.apple_user}, Apple signin server refused the connection, "
+                                f"Last Apple response-{secs_since(self.last_response_secs)} secs ago, "
+                                f"Not an Internet Connection Error ({type(err).__name__})")
+                return {}
 
             self.response_code = 104.9
             self.response_ok   = False
@@ -604,6 +625,28 @@ class iCloudSession(Session):
         return data
 
     #--------------------------------------------------------------------
+    def _is_signin_connection_refused(self, url):
+        '''
+        A connection error on an Apple signin server (idmsa) request is Apple refusing the
+        signin when another Apple server answered within SIGNIN_CONN_REFUSED_RESPONSE_SECS
+        (the token accountLogin is sent just before the Password signin). Treating it as an
+        Internet Connection Error paused and resumed all tracking on every refresh and
+        stopped the login retry (12/11).
+
+        Return:
+            True  - Apple refused the signin connection, the Internet is up
+            False - Not a signin request, or no recent Apple response (Internet error)
+        '''
+        if TEST.INTERNET_ERROR:
+            return False
+
+        signin_urls = (APPLE_SERVER_ENDPOINT['auth'], *APPLE_SERVER_ENDPOINT_IPv4.values())
+
+        return (url.startswith(signin_urls)
+                and self.last_response_secs > 0
+                and secs_since(self.last_response_secs) <= SIGNIN_CONN_REFUSED_RESPONSE_SECS)
+
+    #--------------------------------------------------------------------
     def _track_request_time_and_450(self, url, response, request_secs):
         '''
         Save how long the accountLogin took and count the Find My (refreshClient)
@@ -620,7 +663,11 @@ class iCloudSession(Session):
                     or url.startswith(AppleAcct.findme_url_root) is False):
                 return
 
+            # Only count a 450 after a successful login. When the reauth failed, the
+            # 450 is the login failure, not refused location requests (gee**2**ry@ 12/11)
             if response.status_code == 450:
+                if AppleAcct.login_successful is False:
+                    return
                 AppleAcct.findme_450_cnt += 1
                 if AppleAcct.findme_450_cnt == FINDME_450_ALERT_CNT:
                     AppleAcct.post_location_refused_alert()

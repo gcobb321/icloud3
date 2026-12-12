@@ -19,7 +19,8 @@ by various people to include:
 from ..global_variables     import GlobalVariables as Gb
 from ..const                import (EVLOG_NOTICE, EVLOG_ALERT,
                                     APPLE_SERVER_ENDPOINT, TRUST_COOKIE_NAME,
-                                    HIGH_INTEGER, HTTP_RESPONSE_CODES, )
+                                    HIGH_INTEGER, HTTP_RESPONSE_CODES,
+                                    APPLE_ACCT_SRP_RETRY_MIN_GAP_SECS, SIGNIN_CONN_REFUSED_CODE, )
 from ..const_config         import (CONF_AUTH_METHODS, CURRENT, PUSH, TEXT, TEXT_1, TEXT_2, HWKEY,
                                     CONF_APPLE_ACCT, CONF_PASSWORD, AUTH_METHOD_FNAME, )
 from ..const_char           import (LINK, RLINK, LLINK, DOTS, RED_X, NL3, CRLF_DOT, CRLF_STAR,
@@ -797,6 +798,11 @@ class AppleAcctManager(object):
                 self._set_srp_return_error_code()
                 auth_steps.append("Password-Skip")
 
+            # The last Password signin failed, the keep alive login retry owns the next one
+            elif self._is_login_failed_srp_paused(srp_wait):
+                self._set_srp_return_error_code()
+                auth_steps.append("Password-Paused")
+
             else:
                 # The token was refused so a new password signin is needed. Drop the saved
                 # idmsa signin session (it may be spent or stuck at 2FA). The first signin/init
@@ -1047,7 +1053,7 @@ class AppleAcctManager(object):
             return False
 
         error_msg = ''
-        if self.response_code in [403, 503]:
+        if self.response_code in [403, 503, SIGNIN_CONN_REFUSED_CODE]:
             error_msg = self.code_description(self.response_code)
         elif 'salt' not in data:
             error_msg = self.code_description(-3)
@@ -1194,6 +1200,49 @@ class AppleAcctManager(object):
             post_event( f"Apple Acct > {self.account_owner}, Auth Code Needed, "
                         f"Password Signin Paused until {secs_to_time(next_secs)}, "
                         f"Enter the Auth Code to resume")
+
+        return True
+
+#............................................................................
+    def _is_login_failed_srp_paused(self, srp_wait):
+        '''
+        The tracking loop's reauth (srp_wait=False, Find My 421/450/500) wants to send a
+        Password SRP signin after the last one failed. Each tracked device refresh
+        (15-sec old location retries, prefetch) ran another signin (gee**2**ry@ 12/11
+        17:02, signin/init 503 42 times in 25 mins). _wait_for_srp_signin_interval did not
+        stop it, its time is only set by a signin/complete and the 503 came on the init.
+
+        Paused until keep_apple_accts_alive retries it (login_retry_secs, 1-2-4 hrs for a
+        5xx) and at least APPLE_ACCT_SRP_RETRY_MIN_GAP_SECS after the last signin. The
+        token login is still tried on every refresh.
+
+        Not checked for the startup login, Configure or the Auth Code screens (srp_wait=True).
+
+        Return:
+            True  - Skip the Password SRP signin
+            False - OK to send it
+        '''
+        if (srp_wait
+                or self.login_successful is not False
+                or self.last_password_auth_secs == 0):
+            return False
+
+        # Stopped (Configure > Stop Retrying Login) or waiting for the keep alive retry time
+        retry_secs = self.login_retry_secs
+        if (retry_secs >= 0
+                and time_now_secs() >= retry_secs
+                and secs_since(self.last_password_auth_secs) >= APPLE_ACCT_SRP_RETRY_MIN_GAP_SECS):
+            return False
+
+        log_info_msg(   f"{self.apple_user}, Login Failed, Password SRP Signin Paused, "
+                        f"Last Signin-{format_age(self.last_password_auth_secs)}, "
+                        f"RetryAt-{secs_to_time(retry_secs) if retry_secs > 0 else 'Stopped' if retry_secs < 0 else 'Pending'}")
+
+        # Post the Event Log msg once for each failed signin, not on every 15-sec request
+        if self.reauth_srp_skip_posted_secs != self.last_password_auth_secs:
+            self.reauth_srp_skip_posted_secs = self.last_password_auth_secs
+            post_event( f"Apple Acct > {self.account_owner}, Login Failed, "
+                        f"Password Signin Paused until the next Login Retry")
 
         return True
 
@@ -1575,6 +1624,9 @@ class AppleAcctManager(object):
 
         headers = HEADERS.copy()
         headers["X-Apple-OAuth-State"] = self.client_id
+        # Apple refuses signin/init with a 503 when this header is missing (since
+        # 12/11/2026). It has the same value as X-Apple-OAuth-State (PR #756, Issue #755)
+        headers["X-Apple-Frame-Id"] = self.client_id
 
         if self.session_data.get("scnt"):
             self.scnt = self.session_data.get("scnt") or self.token_pw_data.get("scnt")

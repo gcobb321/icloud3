@@ -28,6 +28,7 @@ WAZE_UNDER_MIN = 'under_min'
 WAZE_OVER_MAX  = 'over_max'
 WAZE_NO_ROUTE  = 'no_route'     # Waze answered but could not calculate the route (internal use)
 WAZE_RATE_LIMITED = 'rate_limited'  # Waze rejected the request, HTTP 429 (internal use)
+WAZE_INTERNET_ERROR = 'internet_error'  # Not sent, Internet Connection Error (internal use)
 RATE_LIMIT_PAUSE_SECS = [600, 1200, 1800, 3600]   # Pause for each consecutive 429, last one repeats
 
 # Waze route cache shared by all devices (devices traveling together, distance moved
@@ -227,6 +228,11 @@ class Waze(object):
                     if waze_status == WAZE_RATE_LIMITED:
                         return (WAZE_NO_DATA, 0, 0, 0)
 
+                    # Not sent during an Internet Connection Error. Not a Waze server
+                    # error, Waze is used again when the Internet is available
+                    if waze_status == WAZE_INTERNET_ERROR:
+                        return (WAZE_PAUSED, 0, 0, 0)
+
                     if waze_status == WAZE_NO_DATA:
                         self._determine_next_waze_retry()
                         return (WAZE_NO_DATA, 0, 0, 0)
@@ -398,6 +404,12 @@ class Waze(object):
                                     f"Distance-{route_dist_km:0.2f}km")
                     self.no_route_msg_by_zone.pop(FromZone.from_zone, None)
                     return (WAZE_USED, route_time, route_dist_km)
+
+            # Internet Connection Error. The request would wait for the 15-sec timeout
+            # 3 times and count as a Waze server error. The Waze History Database and
+            # the route cache above are still used (12/12)
+            if Gb.internet_error:
+                return (WAZE_INTERNET_ERROR, 0, 0)
 
             retry_cnt = 0
             while retry_cnt < 3:

@@ -4,6 +4,7 @@ from ...global_variables    import GlobalVariables as Gb
 from ...const               import (IPHONE, IPAD, IPAD_CELL, MAC, WATCH, WATCH_WIFI, AIRPODS, NO_MOBAPP, OTHER,
                                     PICTURE_WWW_STANDARD_DIRS, )
 from ...const_config        import (CONF_PICTURE_WWW_DIRS, CONF_EVLOG_CARD_DIRECTORY,
+                                    CONF_CONFIG_FLOW_VERSION,
                                     CONF_EVLOG_BTNCONFIG_URL, CONF_TRACK_FROM_BASE_ZONE_USED,
                                     CONF_ICLOUD_REQUESTS_USE_IPV4,
                                     CONF_TRACK_FROM_BASE_ZONE, CONF_TRACK_FROM_HOME_ZONE,
@@ -470,15 +471,20 @@ def form_operational_parameters(self):
                     default=Gb.conf_tracking[CONF_ICLOUD_REQUESTS_USE_IPV4]):
                     selector.BooleanSelector(),
 
+        vol.Optional('other_header',
+                    default=HEADER_LINE_2): "",
+        vol.Optional(CONF_CONFIG_FLOW_VERSION,
+                            default=utils_cf.option_parm_to_text(self, CONF_CONFIG_FLOW_VERSION, CONFIG_FLOW_VERSION_OPTIONS)):
+                            selector.SelectSelector(selector.SelectSelectorConfig(
+                                options=dict_value_to_list(CONFIG_FLOW_VERSION_OPTIONS), mode='dropdown')),
+
+
         vol.Optional('evlog_header',
                     default=HEADER_LINE_2): "",
         vol.Optional(CONF_EVLOG_CARD_DIRECTORY,
                     default=utils_cf.parm_or_error_msg(self, CONF_EVLOG_CARD_DIRECTORY, conf_group=CF_PROFILE)):
                     selector.SelectSelector(selector.SelectSelectorConfig(
                         options=dict_value_to_list(self.www_directory_list), mode='dropdown')),
-        # suggested_value, not default. default='' so a cleared field comes back
-        # as '' instead of HA refilling it with the current value. A blank value is
-        # displayed as ' ' so the field label stays small (strip_spaces removes it).
         vol.Optional(CONF_EVLOG_BTNCONFIG_URL,
                     default='',
                     description={'suggested_value':
