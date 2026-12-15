@@ -114,11 +114,12 @@ def read_icloud3_restore_state_file():
             sensors[DISTANCE_TO_OTHER_DEVICES_DATETIME] = HHMMSS_ZERO
             sensors[ALERT] = ''
 
-            _reset_statzone_values_to_away(sensors)
+            statzone_fnames = _statzone_fnames(sensors)
+            _reset_statzone_values_to_away(sensors, statzone_fnames)
 
             from_zones = devicename_data['from_zone']
             for from_zone, from_zone_sensors in from_zones.items():
-                _reset_from_zone_statzone_values_to_away(from_zone_sensors)
+                _reset_from_zone_statzone_values_to_away(from_zone_sensors, statzone_fnames)
 
         return True
 
@@ -217,7 +218,27 @@ async def _async_commit_icloud3_restore_state_file_changes(callback_datetime_str
         log_exception(err)
 
 #--------------------------------------------------------------------
-def _reset_statzone_values_to_away(sensors):
+def _statzone_fnames(sensors):
+    '''
+    Names the StatZones had before the restart: the StatZon# base name and, when
+    StatZones are named after their place, the place names of the zone and last zone
+    ('Geleen - Glanerbrook'). They are only recognized by the zone they belong to.
+    '''
+    statzone_fnames = [Gb.statzone_fname.replace('#', '')]
+
+    for zone_sensor, fname_sensors in [(ZONE, [ZONE_DNAME, ZONE_FNAME]),
+                                        (LAST_ZONE, [LAST_ZONE_DNAME, LAST_ZONE_FNAME])]:
+        if instr(sensors.get(zone_sensor), "ic3_stationary_") is False:
+            continue
+        for fname_sensor in fname_sensors:
+            fname = sensors.get(fname_sensor)
+            if isinstance(fname, str) and fname.strip() and fname not in statzone_fnames:
+                statzone_fnames.append(fname)
+
+    return statzone_fnames
+
+#--------------------------------------------------------------------
+def _reset_statzone_values_to_away(sensors, statzone_fnames=None):
     '''
     Sensors with a StatZone value needs to be set to Away since the StatZone is
     not restored on an HA restart. The data structure is:
@@ -234,22 +255,26 @@ def _reset_statzone_values_to_away(sensors):
         "dir_of_travel": "@StatZon1",
     }
     '''
-    statzone_fname = Gb.statzone_fname.replace('#', '')
+    if statzone_fnames is None:
+        statzone_fnames = [Gb.statzone_fname.replace('#', '')]
+
+    # The names are reset before the zones, they are matched with the zone values
+    for statzone_fname in statzone_fnames:
+        _reset_sensor_value(sensors, ZONE_DNAME, statzone_fname, AWAY)
+        _reset_sensor_value(sensors, ZONE_FNAME, statzone_fname, AWAY)
+        _reset_sensor_value(sensors, LAST_ZONE_DNAME, statzone_fname, NOT_SET)
+        _reset_sensor_value(sensors, LAST_ZONE_FNAME, statzone_fname, NOT_SET)
+        _reset_sensor_value(sensors, DIR_OF_TRAVEL, f"@{statzone_fname}", AWAY)
 
     _reset_sensor_value(sensors, ZONE, "ic3_stationary_", NOT_HOME)
-    _reset_sensor_value(sensors, ZONE_DNAME, statzone_fname, AWAY)
-    _reset_sensor_value(sensors, ZONE_FNAME, statzone_fname, AWAY)
     _reset_sensor_value(sensors, ZONE_NAME, "Ic3Stationary", AWAY)
     _reset_sensor_value(sensors, LAST_ZONE, "ic3_stationary_", NOT_SET)
-    _reset_sensor_value(sensors, LAST_ZONE_DNAME, statzone_fname, NOT_SET)
-    _reset_sensor_value(sensors, LAST_ZONE_FNAME, statzone_fname, NOT_SET)
     _reset_sensor_value(sensors, LAST_ZONE_NAME, "Ic3Stationary", NOT_SET)
-    _reset_sensor_value(sensors, DIR_OF_TRAVEL, f"@{statzone_fname}", AWAY)
     _reset_sensor_value(sensors, DIR_OF_TRAVEL, STATIONARY, AWAY)
     _reset_sensor_value(sensors, DIR_OF_TRAVEL, STATIONARY_FNAME, AWAY)
 
 #--------------------------------------------------------------------
-def _reset_from_zone_statzone_values_to_away(sensors):
+def _reset_from_zone_statzone_values_to_away(sensors, statzone_fnames=None):
     '''
     Sensors with a StatZone value needs to be set to Away since the StatZone is
     not restored on an HA restart. The data structure is:
@@ -265,10 +290,12 @@ def _reset_from_zone_statzone_values_to_away(sensors):
         }
     }
     '''
-    statzone_fname = Gb.statzone_fname.replace('#', '')
+    if statzone_fnames is None:
+        statzone_fnames = [Gb.statzone_fname.replace('#', '')]
 
-    _reset_sensor_value(sensors, ZONE_INFO, f"@{statzone_fname}", NOT_SET)
-    _reset_sensor_value(sensors, DIR_OF_TRAVEL, f"@{statzone_fname}", AWAY)
+    for statzone_fname in statzone_fnames:
+        _reset_sensor_value(sensors, ZONE_INFO, f"@{statzone_fname}", NOT_SET)
+        _reset_sensor_value(sensors, DIR_OF_TRAVEL, f"@{statzone_fname}", AWAY)
     _reset_sensor_value(sensors, DIR_OF_TRAVEL, STATIONARY, AWAY)
     _reset_sensor_value(sensors, DIR_OF_TRAVEL, STATIONARY_FNAME, AWAY)
 

@@ -25,6 +25,7 @@ from ..utils.dist_util  import (format_dist_m, gps_distance_km, )
 from ..mobile_app       import mobapp_interface
 from ..tracking         import determine_interval as det_interval
 from ..zone             import iCloud3_StationaryZone
+from ..utils.place_name import place_name
 
 #--------------------------------------------------------------------
 def move_into_statzone_if_timer_reached(Device):
@@ -112,6 +113,9 @@ def move_device_into_statzone(Device):
     StatZone.attrs[LONGITUDE] = longitude
     StatZone.attrs[RADIUS]    = _get_statzone_radius(Device)
 
+    if Gb.statzone_place_name:
+        _set_statzone_place_name(StatZone, Device, latitude, longitude)
+
     StatZone.write_ha_zone_state(StatZone.attrs)
 
     # Set Stationary Zone at new location
@@ -133,6 +137,28 @@ def move_device_into_statzone(Device):
     _trigger_monitored_device_update(StatZone, Device, ENTER_ZONE)
 
     return True
+
+#--------------------------------------------------------------------
+def _set_statzone_place_name(StatZone, Device, latitude, longitude):
+    '''
+    Name the StatZone after the place it is set up at ('Geleen - Glanerbrook').
+    Keep the StatZon# name when the place has no name or the name is already used
+    by another zone.
+    '''
+    name = place_name(latitude, longitude)
+    if name == '':
+        return
+
+    names_used = [Zone.fname    for Zone in Gb.HAZones
+                                if Zone is not StatZone and Zone.passive is False]
+    if name in names_used:
+        name = f"{name} ({StatZone.statzone_id})"
+        if name in names_used:
+            return
+
+    statzone_fname = (Gb.statzone_fname or 'StatZon#').replace('#', StatZone.statzone_id)
+    StatZone.set_place_name(name)
+    post_event(Device, f"Stationary Zone Name > {statzone_fname}{RARROW}{name}")
 
 #--------------------------------------------------------------------
 def create_StationaryZones_object():

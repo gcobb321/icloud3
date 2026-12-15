@@ -290,6 +290,22 @@ class iCloud3_StationaryZone(iCloud3_Zone):
         self.zero_latitude = self.zero_longitude = 0
 
 #--------------------------------------------------------------------
+    def set_place_name(self, place_name):
+        '''
+        Name the StatZone after the place it is set up at ('Geleen - Glanerbrook').
+        The name is reset to the StatZon# name when the StatZone is reused
+        (__init__ is called again).
+        '''
+        statzone_fname = (Gb.statzone_fname or 'StatZon#').replace('#', self.statzone_id)
+        self.fname = place_name
+        self.fname_id = f"{place_name} ({statzone_fname})"
+        self.attrs[FRIENDLY_NAME] = place_name
+
+        self.setup_zone_display_name()
+        self.name = self.title = self.dname
+        Gb.zones_dname[self.zone] = self.dname
+
+#--------------------------------------------------------------------
     def initialize_zone_attrs(self):
         # base_attrs is used to set up the stationary zone and to reset it to passive
 
