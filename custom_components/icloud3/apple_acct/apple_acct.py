@@ -2581,10 +2581,13 @@ class AppleAcctManager(object):
                                     for key in self.TRUSTED_SESSION_KEYS}
         was_login_successful = self.login_successful
 
+        # Keep the trust token. signin/complete sends it in trustTokens, and an
+        # expired token still gets the 409 (2FA required) that the Auth Code is
+        # requested against. With trustTokens [] Apple refused the correct
+        # password as a bad one (401, serviceError -20101), so no code could be
+        # requested at all.
         self.session_data['session_token'] = ''
-        self.session_data['trust_token']   = ''
         self.session_token = ''
-        self.trust_token   = ''
 
         self.delete_trust_cookie()
 
