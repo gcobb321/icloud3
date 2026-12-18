@@ -780,6 +780,17 @@ class WazeRouteHistory(object):
                     if update_time_flag or update_dist_flag:
                         update_cnt += 1
 
+                    # Waze is limiting requests (HTTP 429). The rest of the requests would
+                    # be refused too and keep the limit going, which also keeps Waze paused
+                    # for the tracked devices, so stop the recalculation
+                    if self.WazeRouteCalc.is_rate_limited:
+                        self.wazehist_recalculate_time_dist_abort_flag = True
+                        post_event( f"{EVLOG_ALERT}Waze History > Recalculate Route Time/Dist "
+                                    f"Stopped, Waze is limiting requests (HTTP 429-Too Many "
+                                    f"Requests), Zone-{zone_dname}, "
+                                    f"Recd-{recd_cnt} of {self.total_recd_cnt}, "
+                                    f"Updated-{update_cnt}. Try again later")
+
                 running_time = time.perf_counter() - start_time
                 if (recd_cnt % 100) == 0:
                     post_event( f"Waze History > Recalculate Route Time/Dist > "
