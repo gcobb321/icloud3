@@ -46,6 +46,7 @@ from homeassistant.util        import slugify
 
 import os
 import re
+import shutil
 import threading
 from functools import partial
 import time
@@ -174,8 +175,8 @@ def post_config_error(**kwargs):
                             'switch_repository'
             fix_data     - 'update_apple_acct' only, other items used by the repair flow
             translation_key, translation_placeholders
-                         - 'alert' & 'notice' only, the issue's own text in strings.json
-                            & en.json. None - icloud3_notice with the title and message
+                         - 'alert' & 'notice' only, the issue's own text in
+                            translations/en.json. None - icloud3_notice with the title and message
                          - 'switch_repository' - translation_placeholders 'store' (HACS,
                             Marketplace)
 
@@ -595,7 +596,7 @@ def all_alerts_by_alert_key():
 #
 #<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
 # Each iCloud3 issue has its own translation key with its text in 'issues' in
-# strings.json & translations/en.json. A simple notice that does not need its own
+# translations/en.json. A simple notice that does not need its own
 # text can use icloud3_notice, the title and message are passed as placeholders.
 #   icloud3_notice - Notice (fix_action='acknowledge'), Submit only removes it
 REPAIR_NOTICE_TRANSLATION_KEY       = 'icloud3_notice'
@@ -648,7 +649,7 @@ def post_repair_issue(  issue_id, alert_key, title, alert_msg,
     severity:
         'warning', 'error' or 'critical'
     translation_key, translation_placeholders:
-        The issue's text in 'issues' in strings.json & translations/en.json. The
+        The issue's text in 'issues' in translations/en.json. The
         issue's fix_flow must have the 'confirm' step (and the abort reasons if it
         is fixable). None - icloud3_notice with the title and alert_msg, only for a
         notice. A fixable issue must have its own translation_key.
@@ -990,8 +991,17 @@ async def async_open_ic3log_file_init():
     Open log file in append mode (new_log_file=False.
     Close and reopen the log file after the Configuration file has been read in __init__/config_file
     '''
+    # HA was restarted (not an iCloud3 reload). Keep the last run's log file in today's
+    # icloud3.log-0.log before a new icloud3.log is started
+    log_files_msg = ''
+    if Gb.was_icloud3_reloaded is False:
+        log_files_msg = await Gb.hass.async_add_executor_job(save_ic3log_file_ha_restart)
+
     new_log_file = True
     await Gb.hass.async_add_executor_job(open_ic3log_file, new_log_file)
+
+    if log_files_msg:
+        write_ic3log_recd(log_files_msg)
 
 #------------------------------------------------------------------------------
 def open_ic3log_file(new_log_file=False):
@@ -1094,27 +1104,23 @@ def check_ic3log_file_exists(ic3logger_file):
 #--------------------------------------------------------------------
 def archive_ic3log_file():
     '''
-    At midnight, archive the log files and create a new one for the current day
-    Remove icloud-2.log,
-    rename icloud3-1.log to icloud3_2.log,
-    rename icloud3-0.log to icloud3-1.log
+    At midnight, archive the log files and create a new one for the current day.
+        icloud3.log           - Since the last HA restart (or rawdata log level change)
+        icloud3.log-0.log     - Today before the last HA restart. Only there when HA was
+                                restarted today (save_ic3log_file_ha_restart)
+        icloud3.log-1.log     - Yesterday, icloud3.log-2.log - the day before
+
+    Remove icloud3.log-2.log, rename icloud3.log-1.log to icloud3.log-2.log.
+    If icloud3.log-0.log exists, icloud3.log is added to it and it becomes
+    icloud3.log-1.log (the whole day). If not, icloud3.log becomes icloud3.log-1.log.
 
     CAN NOT USE FILE_IO ROUTINES BECAUSE OF IMPORT ERRORS
     '''
     try:
-        log_file_0 = Gb.hass.config.path(IC3LOG_FILENAME)
-        log_file_1 = f"{Gb.hass.config.path(IC3LOG_FILENAME)}-1.log"
-        log_file_2 = f"{Gb.hass.config.path(IC3LOG_FILENAME)}-2.log"
-
         post_event(f"{ICLOUD3} Log File Archived")
 
-        if os.path.isfile(log_file_2): os.remove(log_file_2)
-        if os.path.isfile(log_file_1): os.rename(log_file_1, log_file_2)
-
-        if os.path.isfile(log_file_0):
-            Gb.iC3Logger.removeHandler(Gb.iC3Logger.handlers[0])
-            os.rename(log_file_0, log_file_1)
-
+        _close_ic3log_file_handlers()
+        _archive_ic3log_files('Midnight')
         open_ic3log_file(new_log_file=True)
 
         # Delete log files with old name
@@ -1126,6 +1132,140 @@ def archive_ic3log_file():
 
     except Exception as err:
         post_event(f"{ICLOUD3} Log File Archive encountered an error > {err}")
+
+#--------------------------------------------------------------------
+def start_new_ic3log_file(reason):
+    '''
+    Start a new icloud3.log during the day (rawdata log level selected). The current
+    icloud3.log is added to today's icloud3.log-0.log so nothing is lost and the
+    new log file starts at record 1. The archived days (-1, -2) are not changed.
+    '''
+    try:
+        _close_ic3log_file_handlers()
+        _append_ic3log_to_day_file(reason)
+        open_ic3log_file(new_log_file=True)
+        write_ic3log_recd(f"Previous {IC3LOG_FILENAME} added to {IC3LOG_FILENAME}-0.log ({reason})")
+
+    except Exception as err:
+        post_event(f"{ICLOUD3} New Log File encountered an error > {err}")
+
+#--------------------------------------------------------------------
+def save_ic3log_file_ha_restart():
+    '''
+    HA was restarted, the log file has not been opened yet. Save the last run's
+    icloud3.log before the new one is started (it was overwritten before):
+        - Written today: added to today's icloud3.log-0.log
+        - Written before today: the midnight archive was missed (HA was not running
+          at midnight). Archive it now so the earlier day goes to icloud3.log-1.log.
+
+    Return:
+        The message for the new log file
+    '''
+    try:
+        log_file, log_file_0, _, _ = _ic3log_filenames()
+        today = dt_util.now().date()
+
+        is_log_file_old = (os.path.isfile(log_file)
+                            and _file_local_date(log_file) < today)
+        is_log_file_0_old = (os.path.isfile(log_file_0)
+                            and _file_local_date(log_file_0) < today)
+
+        if is_log_file_0_old:
+            # icloud3.log is from today when HA was restarted after midnight, keep
+            # it out of the earlier day
+            today_log_file = log_file if is_log_file_old is False else None
+            if today_log_file:
+                os.rename(log_file, f"{log_file}.today")
+            _archive_ic3log_files('Missed Midnight')
+            if today_log_file:
+                os.rename(f"{log_file}.today", log_file)
+                _append_ic3log_to_day_file('HA Restart')
+            return (f"Missed Midnight Log File Archive done, "
+                    f"{IC3LOG_FILENAME}-0.log → {IC3LOG_FILENAME}-1.log")
+
+        if is_log_file_old:
+            _archive_ic3log_files('Missed Midnight')
+            return (f"Missed Midnight Log File Archive done, "
+                    f"{IC3LOG_FILENAME} → {IC3LOG_FILENAME}-1.log")
+
+        if _append_ic3log_to_day_file('HA Restart'):
+            return f"Previous {IC3LOG_FILENAME} added to {IC3LOG_FILENAME}-0.log (HA Restart)"
+
+    except Exception as err:
+        log_exception_HA(err)
+
+    return ''
+
+#--------------------------------------------------------------------
+def _archive_ic3log_files(reason):
+    '''
+    Rotate the log files (the log file handler must be closed):
+        icloud3.log-2.log deleted, icloud3.log-1.log → icloud3.log-2.log,
+        icloud3.log (+ icloud3.log-0.log if it exists) → icloud3.log-1.log
+    '''
+    log_file, log_file_0, log_file_1, log_file_2 = _ic3log_filenames()
+
+    if os.path.isfile(log_file_0):
+        _append_ic3log_to_day_file(reason)
+        day_log_file = log_file_0
+    else:
+        day_log_file = log_file
+
+    if os.path.isfile(day_log_file) is False:
+        return
+
+    if os.path.isfile(log_file_2): os.remove(log_file_2)
+    if os.path.isfile(log_file_1): os.rename(log_file_1, log_file_2)
+    os.rename(day_log_file, log_file_1)
+
+#--------------------------------------------------------------------
+def _append_ic3log_to_day_file(reason):
+    '''
+    Add icloud3.log to the end of icloud3.log-0.log (created if needed) and delete
+    it. The log file handler must be closed.
+
+    Return:
+        True - icloud3.log was added
+    '''
+    log_file, log_file_0, _, _ = _ic3log_filenames()
+
+    if os.path.isfile(log_file) is False:
+        return False
+
+    if os.path.getsize(log_file) > 0:
+        end_msg = ( f"{time.strftime('%m-%d %H:%M:%S')} ══════ End of {IC3LOG_FILENAME} "
+                    f"({reason}) ══════\n")
+        with open(log_file_0, 'ab') as day_file, open(log_file, 'rb') as run_file:
+            shutil.copyfileobj(run_file, day_file, 1024*1024)
+            day_file.write(end_msg.encode('utf-8'))
+
+    os.remove(log_file)
+    return True
+
+#--------------------------------------------------------------------
+def _ic3log_filenames():
+    '''
+    Return: icloud3.log, icloud3.log-0.log, icloud3.log-1.log, icloud3.log-2.log
+    '''
+    log_file = Gb.hass.config.path(IC3LOG_FILENAME)
+    return log_file, f"{log_file}-0.log", f"{log_file}-1.log", f"{log_file}-2.log"
+
+def _file_local_date(filename):
+    return dt_util.as_local(dt_util.utc_from_timestamp(os.path.getmtime(filename))).date()
+
+def _close_ic3log_file_handlers():
+    '''
+    Close the log file so it can be renamed or copied
+    '''
+    if Gb.iC3Logger is None:
+        return
+
+    for handler in list(Gb.iC3Logger.handlers):
+        Gb.iC3Logger.removeHandler(handler)
+        try:
+            handler.close()
+        except Exception:
+            pass
 
 #------------------------------------------------------------------------------
 def write_config_file_to_ic3log():

@@ -443,22 +443,28 @@ def _handle_global_action(global_action, action_option):
         return
 
     elif global_action == CMD_WAZEHIST_MAINTENANCE:
-        event_msg = f"{EVLOG_ALERT}Waze History > Recalculate Route Time/Dist, "
+        event_msg = f"{EVLOG_ALERT}WazeHist Recalc > "
         if Gb.WazeHist.wazehist_recalculate_time_dist_running_flag:
             Gb.WazeHist.wazehist_recalculate_time_dist_abort_flag = True
             event_msg+="Stopped"
             post_event(event_msg)
 
         elif Gb.is_recalc_wazehist_time_dist:
-            event_msg+=("Starting Immediately"
+            event_msg+=("Starts when all devices are in a zone"
                         f"{CRLF_DOT}SELECT AGAIN TO STOP")
             post_event(event_msg)
             Gb.is_recalc_wazehist_time_dist = False
-            Gb.WazeHist.wazehist_recalculate_time_dist_all_zones()
+            Gb.WazeHist.wazehist_recalculate_time_dist_all_zones(start_new=True)
+
+        # Not finished, waiting for every tracked device to be in a zone
+        elif Gb.WazeHist.is_recalc_pending:
+            Gb.WazeHist.wazehist_recalculate_cancel()
+            event_msg+="Cancelled"
+            post_event(event_msg)
 
         else:
             Gb.is_recalc_wazehist_time_dist = True
-            event_msg+=(f"Scheduled to run tonight at Midnight "
+            event_msg+=(f"Starts at midnight when all devices are in a zone "
                         f"{CRLF_DOT}SELECT AGAIN TO RUN IMMEDIATELY")
             post_event(event_msg)
 

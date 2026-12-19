@@ -2,7 +2,8 @@
 
 from ..global_variables     import GlobalVariables as Gb
 from ..const                import (DISTANCE_TO_OTHER_DEVICES, DISTANCE_TO_OTHER_DEVICES_DATETIME,
-                                    HHMMSS_ZERO, AWAY, AWAY_FROM, NOT_SET, NOT_HOME, STATIONARY, STATIONARY_FNAME, ALERT, )
+                                    HHMMSS_ZERO, AWAY, AWAY_FROM, NOT_SET, NOT_HOME, STATIONARY, STATIONARY_FNAME, ALERT,
+                                    STATZONE_PLACE_NAME_PREFIX, )
 from ..const_config         import (RESTORE_STATE_FILE, ZONE, ZONE_DNAME, ZONE_FNAME, ZONE_NAME,
                                     ZONE_INFO, LAST_ZONE, LAST_ZONE_DNAME, LAST_ZONE_FNAME,
                                     LAST_ZONE_NAME, DIR_OF_TRAVEL, )
@@ -248,6 +249,13 @@ def _reset_statzone_values_to_away(sensors):
     _reset_sensor_value(sensors, DIR_OF_TRAVEL, STATIONARY, AWAY)
     _reset_sensor_value(sensors, DIR_OF_TRAVEL, STATIONARY_FNAME, AWAY)
 
+    # StatZones named after their place ('📍Glanerbrook', PR #762)
+    _reset_sensor_value(sensors, ZONE_DNAME, STATZONE_PLACE_NAME_PREFIX, AWAY)
+    _reset_sensor_value(sensors, ZONE_FNAME, STATZONE_PLACE_NAME_PREFIX, AWAY)
+    _reset_sensor_value(sensors, LAST_ZONE_DNAME, STATZONE_PLACE_NAME_PREFIX, NOT_SET)
+    _reset_sensor_value(sensors, LAST_ZONE_FNAME, STATZONE_PLACE_NAME_PREFIX, NOT_SET)
+    _reset_sensor_value(sensors, DIR_OF_TRAVEL, STATZONE_PLACE_NAME_PREFIX, AWAY)
+
 #--------------------------------------------------------------------
 def _reset_from_zone_statzone_values_to_away(sensors):
     '''
@@ -269,6 +277,8 @@ def _reset_from_zone_statzone_values_to_away(sensors):
 
     _reset_sensor_value(sensors, ZONE_INFO, f"@{statzone_fname}", NOT_SET)
     _reset_sensor_value(sensors, DIR_OF_TRAVEL, f"@{statzone_fname}", AWAY)
+    _reset_sensor_value(sensors, ZONE_INFO, STATZONE_PLACE_NAME_PREFIX, NOT_SET)
+    _reset_sensor_value(sensors, DIR_OF_TRAVEL, STATZONE_PLACE_NAME_PREFIX, AWAY)
     _reset_sensor_value(sensors, DIR_OF_TRAVEL, STATIONARY, AWAY)
     _reset_sensor_value(sensors, DIR_OF_TRAVEL, STATIONARY_FNAME, AWAY)
 

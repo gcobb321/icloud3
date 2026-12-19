@@ -60,6 +60,7 @@ from .support           import marketplace as mp
 from .tracking          import stationary_zone as statzone
 from .tracking          import zone_handler
 from .tracking          import determine_interval as det_interval
+from .tracking          import together
 from .utils.utils       import (instr, is_empty, isnot_empty, is_zone, is_statzone, isnot_statzone, yes_no,
                                 list_to_str, is_between, apple_user, zone_dname, is_running_in_event_loop,
                                 list_add, list_sort, )
@@ -109,7 +110,6 @@ class iCloud3:
         Gb.icloud_acct_error_cnt           = 0
         Gb.authentication_error_retry_secs = HIGH_INTEGER
         Gb.is_evlog_trk_monitors_displayed = False
-        _log(f'{Gb.is_evlog_trk_monitors_displayed=}')
         Gb.any_device_was_updated_reason   = ''
         Gb.is_icloud3_startup_inprocess    = False
         Gb.was_icloud3_restart_requested   = False
@@ -186,6 +186,7 @@ class iCloud3:
 
         self.startup_secs = time_now_secs()
         Gb.is_initial_locate_complete = False
+        together.reset_together_groups()
         self.startup_log_msgs           = ''
         self.startup_log_msgs_prefix    = ''
         Gb.is_icloud3_startup_inprocess = True
@@ -271,7 +272,7 @@ class iCloud3:
             Gb.AlertsSensor.async_update_sensor()
             self._display_device_alert_evlog_greenbar_msg()
 
-            log_info_msg(f"\n\n{' 🟡'*12} STARTUP COMPLETE {' 🟡'*12}\n")
+            log_info_msg(f"\n\n{'⏩—'*12} STARTUP COMPLETE {'—⏪'*12}\n")
 
 
 #<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
@@ -453,6 +454,9 @@ class iCloud3:
         Gb.is_initial_locate_complete  = True
 
         Gb.trace_prefix = 'WRAPUP'
+
+        # Post the Together msgs for the groups the device updates changed
+        together.post_together_msgs()
 
         #<<<<<<<<<<<<<<<<<<<<>>>>>>>>>>>>>>>>>>>>
         #   POST UPDATE LOOP TASKS
@@ -780,6 +784,10 @@ class iCloud3:
         if time_hh == 0 and time_mm == 15:
             self._timer_tasks_midnight()
 
+        # TEST CODE - Run only the log file archive at TEST.LOG_ARCHIVE_HHMM
+        if TEST.LOG_ARCHIVE_HHMM == f"{time_hh:02d}:{time_mm:02d}":
+            archive_ic3log_file()
+
         # Every 5-minutes
         #   - Check for devices that monitor the mobapp that are not in the HA MobApp Integrations
         #     devices list. Rebuild the list and try again. The MobApp Integration may not have been
@@ -787,6 +795,16 @@ class iCloud3:
         if time_mm % 5 == 0:
             if Gb.device_mobapp_verify_retry_needed:
                 mobapp_data_handler.unverified_devices_mobapp_handler()
+
+            # Resume the Waze History Recalculate Time/Dist when every tracked device
+            # is in a zone (tracking sends few Waze requests then)
+            if (Gb.WazeHist
+                    and Gb.WazeHist.is_historydb_USED
+                    and Gb.WazeHist.wazehist_recalculate_time_dist_running_flag is False
+                    and Gb.internet_error is False
+                    and Gb.WazeHist.is_every_device_in_a_zone
+                    and Gb.WazeHist.is_recalc_pending):
+                Gb.WazeHist.wazehist_recalculate_time_dist_all_zones()
 
             # The MobApp notify service may not have been set up when iCloud3 started.
             # Match the notify names to the Devices when it is.
@@ -802,8 +820,10 @@ class iCloud3:
 
         # Every 15-minutes:
         #   - Refresh a device's distance to the other devices
+        #     (Only posted when a distance changed, not while all tracking is paused)
         if time_mm % 15 == 0:
-            det_interval.set_dist_to_devices(post_event_msg=True)
+            if Gb.is_all_tracking_paused is False:
+                det_interval.set_dist_to_devices(post_event_msg=True, only_if_changed=True)
 
             if Gb.is_log_level_debug:
                 for devicename, Device in Gb.Devices_by_devicename_tracked.items():
@@ -1198,6 +1218,7 @@ class iCloud3:
                                         f"CurrZone-{Device.sensor_zone}")
 
         det_interval.post_near_devices_msg(Device)
+        together.update_together_groups(Device)
 
 #...............................................................................
     def post_tracking_results_header_bar(self, Device):
@@ -1205,8 +1226,8 @@ class iCloud3:
         battery_level    = f"{Device.dev_data_battery_level}%"
         next_update_secs = Device.FromZone_TrackFrom.next_update_secs
         home_dist_str    = Device.FromZone_Home.zone_distance_str
-        in_zone_name     = zone_dname(Device.loc_data_zone)[:8]
-        tf_zone_name     = Device.FromZone_TrackFrom.from_zone_dname[:8]
+        in_zone_name     = zone_dname(Device.loc_data_zone)[:16]
+        tf_zone_name     = Device.FromZone_TrackFrom.from_zone_dname[:16]
         tf_zone_dist_str = Device.FromZone_TrackFrom.zone_distance_str
         dir_of_travel    = Device.FromZone_TrackFrom.dir_of_travel
         update_at_str    = f"Update-{secs_to_hhmm(next_update_secs)}"
@@ -1257,13 +1278,12 @@ class iCloud3:
 
         elif Device.isin_tf_zone:
             header_bar_msg = (  f"{in_zone_name} since {in_zone_time} > "
-                                f"Home-{home_dist_str}, "
-                                f"{update_at_in_str}")
+                                f"Home-{home_dist_str}")
+
 
         elif Device.isin_statzone:
             header_bar_msg = (  f"{in_zone_name} since {in_zone_time} > "
-                                f"{tfz_name_dist_str}"
-                                f"{update_in_str}")
+                                f"{tfz_name_dist_str}")
 
         elif Device.isin_zone:
             header_bar_msg = (  f"{in_zone_name} since {in_zone_time} > "
@@ -1412,8 +1432,7 @@ class iCloud3:
         #         f"AlertsSensorAttrs-{Gb.alerts_by_alert_key}")
 
         if (Gb.EvLog.evlog_attrs['selected_fname'] == 'Startup Events'
-                or Gb.EvLog.greenbar_alert_msg.startswith('Start up log')
-                or Gb.WazeHist.wazehist_recalculate_time_dist_running_flag):
+                or Gb.EvLog.greenbar_alert_msg.startswith('Start up log')):
             return
 
         general_alert_msg  = startup_alert_attr   = ''
@@ -1428,6 +1447,10 @@ class iCloud3:
             general_alert_msg += (  f"{GB_ALERT}iCloud3 update is available on {store_fname}"
                                     f"{CRLF_SP8_DOT}Running v{Gb.version}, Available-{Gb.version_hacs}")
         general_alert_msg += TEST.test_controls_enabled_msg()
+
+        # Waze History Recalculate progress, running or waiting to resume ('Resumes at 7:25a')
+        if Gb.WazeHist:
+            general_alert_msg += Gb.WazeHist.recalc_greenbar_msg()
 
         # Alerts with an open HA Repairs issue are listed at the end
         repair_issue_alert_keys = open_repair_issue_alert_keys()

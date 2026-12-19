@@ -21,7 +21,7 @@ from ...const_config        import (CONF_PICTURE_WWW_DIRS, CONF_EVLOG_CARD_DIREC
                                     CONF_WAZE_MIN_DISTANCE, CONF_WAZE_REALTIME,
                                     CONF_WAZE_HISTORY_DATABASE_USED,
                                     CONF_WAZE_HISTORY_MAX_DISTANCE,
-                                    CONF_WAZE_HISTORY_TRACK_DIRECTION, CONF_STAT_ZONE_FNAME,
+                                    CONF_WAZE_HISTORY_TRACK_DIRECTION, CONF_STAT_ZONE_FNAME, CONF_STAT_ZONE_PLACE_NAME,
                                     CONF_STAT_ZONE_STILL_TIME, CONF_STAT_ZONE_INZONE_INTERVAL,
                                     CONF_DISPLAY_TEXT_AS, CONF_DATA_SOURCE,
                                     CONF_AWAY_TIME_ZONE_1_OFFSET, CONF_AWAY_TIME_ZONE_1_DEVICES,
@@ -421,6 +421,9 @@ def form_special_zones(self):
             vol.Required(CONF_STAT_ZONE_FNAME,
                         default=utils_cf.parm_or_error_msg(self, CONF_STAT_ZONE_FNAME)):
                         selector.TextSelector(),
+            vol.Optional(CONF_STAT_ZONE_PLACE_NAME,
+                        default=Gb.conf_general[CONF_STAT_ZONE_PLACE_NAME]):
+                        selector.BooleanSelector(),
             vol.Required(CONF_STAT_ZONE_STILL_TIME,
                         default=Gb.conf_general[CONF_STAT_ZONE_STILL_TIME]):
                         selector.NumberSelector(selector.NumberSelectorConfig(

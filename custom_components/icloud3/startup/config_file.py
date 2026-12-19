@@ -55,6 +55,7 @@ from ..utils            import file_io
 
 #--------------------------------------------------------------------
 import os
+import re
 import json
 import base64
 
@@ -834,10 +835,12 @@ def _config_file_check_new_ic3_version():
     Check to see if this is a new iCloud3 version
     '''
     new_icloud3_version_flag = False
+    new_version_copy_filename = None
 
     if Gb.conf_profile[CONF_IC3_VERSION] != Gb.version:
         config_filename = f'_v{Gb.conf_profile[CONF_IC3_VERSION]}_{today()}'
         write_icloud3_configuration_file(config_filename)
+        new_version_copy_filename = f"configuration{config_filename}"
 
         Gb.conf_profile[CONF_IC3_VERSION] = Gb.version
         Gb.conf_profile[CONF_VERSION_INSTALL_DATE] = datetime_now()
@@ -851,7 +854,93 @@ def _config_file_check_new_ic3_version():
                 and Gb.conf_profile[CONF_FIRST_SEEN] == ''):
         Gb.conf_profile[CONF_FIRST_SEEN] = datetime_now()
 
+    # Move the version copy (and any left by older versions) to the .archive directory
+    _archive_config_file_version_copies(new_version_copy_filename)
+
     return new_icloud3_version_flag
+
+#--------------------------------------------------------------------
+CONFIG_VERSION_COPIES_KEEP_CNT = 5
+CONFIG_VERSION_COPY_RE = re.compile(r'^configuration_v(?P<version>[^_]+)_\d{4}-\d{2}-\d{2}$')
+VERSION_RE             = re.compile(r'^(?P<base>\d+(?:\.\d+)*)(?:-?b(?P<beta>\d+))?$')
+
+def _archive_config_file_version_copies(new_version_copy_filename=None):
+    '''
+    The configuration file is copied to 'configuration_v<old_version>_<date>' when a
+    new iCloud3 version is installed. Keep these copies in .storage/icloud3/.archive:
+        - Move any copies in .storage/icloud3 to the .archive directory
+        - When a new version was installed (new_version_copy_filename is set), delete
+            the beta version copies of previous versions (3.8.4-bN copies are deleted
+            when 3.8.4 or 3.8.5-bN is installed, kept while 3.8.4-bN is running). The
+            copy that was just made (new_version_copy_filename) is always kept.
+        - Keep the newest 5 release version copies, delete the older ones. Beta
+            copies are not part of the 5.
+
+    Only the 'configuration_v...' version copies are touched. Other files in the
+    .archive directory (manual copies) are left alone.
+    '''
+    try:
+        storage_dir = Gb.ha_storage_icloud3
+        archive_dir = os.path.join(storage_dir, '.archive')
+
+        storage_copies = [filename for filename in file_io.get_directory_files(storage_dir)
+                                if CONFIG_VERSION_COPY_RE.match(filename)]
+
+        if storage_copies:
+            file_io.make_directory(archive_dir)
+            for filename in storage_copies:
+                file_io.move_files( os.path.join(storage_dir, filename),
+                                    os.path.join(archive_dir, filename))
+                log_info_msg(f"iCloud3 Config File Copy > Moved to .archive, {filename}")
+
+        if file_io.directory_exists(archive_dir) is False:
+            return
+
+        running_base, running_is_beta = _version_base_beta(Gb.version)
+        release_copies = []
+
+        for filename in file_io.get_directory_files(archive_dir):
+            match = CONFIG_VERSION_COPY_RE.match(filename)
+            if match is None:
+                continue
+
+            copy_base, copy_is_beta = _version_base_beta(match['version'])
+            if copy_base is None:
+                continue
+
+            if copy_is_beta is False:
+                release_copies.append(filename)
+
+            # Beta copy of a previous version, the new version was just installed
+            elif (new_version_copy_filename is not None
+                    and filename != new_version_copy_filename
+                    and running_base is not None
+                    and (copy_base < running_base
+                        or (copy_base == running_base and running_is_beta is False))):
+                file_io.delete_file(os.path.join(archive_dir, filename))
+                log_info_msg(f"iCloud3 Config File Copy > Deleted beta version copy, {filename}")
+
+        # Keep the newest release copies (the file's modified time, it is kept when moved)
+        release_copies.sort(key=lambda filename: os.path.getmtime(os.path.join(archive_dir, filename)),
+                            reverse=True)
+        for filename in release_copies[CONFIG_VERSION_COPIES_KEEP_CNT:]:
+            file_io.delete_file(os.path.join(archive_dir, filename))
+            log_info_msg(f"iCloud3 Config File Copy > Deleted old copy, {filename}")
+
+    except Exception as err:
+        log_exception(err)
+
+#--------------------------------------------------------------------
+def _version_base_beta(version):
+    '''
+    Split a version ('3.8.4', '3.8.4-b5') into its base version tuple ((3, 8, 4)) and
+    a beta flag. Return (None, False) if the version can not be parsed.
+    '''
+    match = VERSION_RE.match(version)
+    if match is None:
+        return None, False
+
+    return tuple(int(n) for n in match['base'].split('.')), match['beta'] is not None
 
 #--------------------------------------------------------------------
 def _verify_general_parameter_values():

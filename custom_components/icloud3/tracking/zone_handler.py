@@ -191,6 +191,22 @@ def select_zone(Device, latitude=None, longitude=None):
     inzone_zones = [zone_data   for zone_data in zones_data
                                 if zone_data[ZD_DIST_M] <= zone_data[ZD_RADIUS] + gps_accuracy_adj]
 
+    # A Device in its StatZone is only moved into another zone when it is inside that
+    # zone's radius. The gps accuracy is not added. A poor gps location would otherwise
+    # put it in a real zone next to its StatZone (the smallest zone is selected).
+    if Device.isin_statzone and gps_accuracy_adj > 0:
+        kept_out_zones = [zone_data for zone_data in inzone_zones
+                                    if (zone_data[ZD_ZONE] is not Device.StatZone
+                                        and zone_data[ZD_ZONE].is_statzone is False
+                                        and zone_data[ZD_DIST_M] > zone_data[ZD_RADIUS])]
+        if kept_out_zones:
+            inzone_zones = [zone_data for zone_data in inzone_zones
+                                        if zone_data not in kept_out_zones]
+            post_event(Device,
+                    f"Kept in Stationary Zone > {Device.StatZone.dname}, "
+                    f"Not in {', '.join(zone_data[ZD_DNAME] for zone_data in kept_out_zones)} "
+                    f"(GPS Accuracy-±{Device.loc_data_gps_accuracy:.0f}m)")
+
     for zone_data in inzone_zones:
         if zone_data[ZD_RADIUS] <= zone_data_selected[ZD_RADIUS]:
             zone_data_selected = zone_data

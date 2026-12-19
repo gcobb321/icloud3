@@ -253,6 +253,7 @@ CONF_WAZE_HISTORY_TRACK_DIRECTION= 'waze_history_track_direction'
 
 # Stationary Zone Parameters
 CONF_STAT_ZONE_FNAME            = 'stat_zone_fname'
+CONF_STAT_ZONE_PLACE_NAME       = 'stat_zone_place_name'
 CONF_STAT_ZONE_STILL_TIME       = 'stat_zone_still_time'
 CONF_STAT_ZONE_INZONE_INTERVAL  = 'stat_zone_inzone_interval'
 CONF_STAT_ZONE_BASE_LATITUDE    = 'stat_zone_base_latitude'
@@ -317,6 +318,7 @@ DEFAULT_GENERAL_CONF = {
 
         # Stationary Zone Configuration Parameters
         CONF_STAT_ZONE_FNAME: 'StatZon#',
+        CONF_STAT_ZONE_PLACE_NAME: False,
         CONF_STAT_ZONE_STILL_TIME: 8,
         CONF_STAT_ZONE_INZONE_INTERVAL: 30,
         CONF_STAT_ZONE_BASE_LATITUDE: 1,

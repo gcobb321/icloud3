@@ -222,9 +222,9 @@ async def async_start_icloud3(dummy_parameter):
 
     if Gb.was_icloud3_reloaded:
         starting_msg = 'Reloading'
-        log_info_msg(f"{'<'*30}{'>'*30}")
-        log_info_msg(f"\n\n{' 🟡'*12} ICLOUD3 IS RELOADING {' 🟡'*12}\n")
-        log_info_msg(f"{'<'*30}{'>'*30}")
+        # log_info_msg(f"{'<'*30}{'>*30}")
+        log_info_msg(f"\n\n{'⏩—'*12} ICLOUD3 IS RELOADING {'—⏪'*12}\n")
+        # log_info_msg(f"{'<'*30}{'>'*30}")
 
         await Gb.hass.async_add_executor_job(Gb.iCloud3.start_icloud3_stage_1_2_3_prep_to_config_device)
     else:

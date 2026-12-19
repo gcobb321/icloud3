@@ -349,6 +349,7 @@ LOG_LEVEL = [
         ACTION_LIST_OPTIONS['save_menu'],
         ACTION_LIST_OPTIONS['menu'],
 ]
+
 TOOL_LIST_ITEMS_KEY_BY_TEXT = {text: key for key, text in TOOL_LIST.items()}
 
 #------------------------–--------------------------------------------------------------

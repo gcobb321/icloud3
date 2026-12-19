@@ -51,7 +51,13 @@ def check_mobapp_state_trigger_change(Device):
         Device.mobapp_data_change_reason = ''
         Device.mobapp_data_reject_reason = ''
 
-        mobapp_data_state_not_set_flag = (Device.mobapp_data_state == NOT_SET)
+        # 12/17 A NOT_SET state is an Initial Locate only at startup or when no MobApp data was
+        # ever received. determine_interval resets a monitored device's state to NOT_SET when it
+        # does not match its zone (in a StatZone, MobApp not_home). That was treated as an Initial
+        # Locate on every 5-sec loop, the update reset it again (endless 5-sec updates)
+        mobapp_data_state_not_set_flag = (Device.mobapp_data_state == NOT_SET
+                                            and (Device.mobapp_data_secs == 0
+                                                or Gb.is_initial_locate_complete is False))
 
         # Get the state data, If error cnt > 50, mobile app monitoring disabled
         device_trkr_attrs = get_mobapp_device_trkr_entity_attrs(Device)

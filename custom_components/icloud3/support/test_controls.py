@@ -99,7 +99,7 @@ TERMS_OF_USE_NEEDED_USERNAME = None
 # done when the Apple Acct is saved/logged into in Configure or validated at startup
 # after a password change. None=Off
 ACCT_LOCKED_USERNAME = None
-# ACCT_LOCKED_USERNAME = 'geekstergary@gmail.com'
+# ACCT_LOCKED_USERNAME = 'geekstergary@'
 
 #--------------------------------------------------------------------
 # APPLE ACCOUNT ERRORS
@@ -119,7 +119,17 @@ UPW_VIA_SRP_CHECK_INVALID = []
 # returning 400 (-900007) for this Apple Acct (full apple_id or apple_user). The first init
 # is not sent, the retry is the real request. It is done once. None=Off
 SRP_INIT_400_USERNAME = None
-# SRP_INIT_400_USERNAME = 'geekstergary@'
+# SRP_INIT_400_USERNAME = 'geekstergary'
+
+#--------------------------------------------------------------------
+# Issue #763 - Simulate the Password SRP signin/complete sent with trustTokens [] being
+# refused as a bad password (401, serviceError -20101) for this Apple Acct (full apple_id
+# or apple_user 'gcoxxxxx@' - NOT the masked 'gco**1**21@' shown in the log). The
+# signin/complete is not sent. Tests the untrust_session_and_authenticate retry with the
+# saved trust token (Request Auth Code while the Apple Acct is trusted). It is done once.
+# None=Off
+SRP_COMPLETE_401_20101_USERNAME = None
+# SRP_COMPLETE_401_20101_USERNAME = 'gcoxxxxx@'
 
 #--------------------------------------------------------------------
 # Simulate the startup Username/Password validation (validate_apple_id_password) ending
@@ -164,6 +174,15 @@ EVLOG_MAX_RECDS = None
 # Send a test message to all MobApp devices  in Startup Stage 7
 MOBAPP_NOTIFY_MSG = False
 
+#--------------------------------------------------------------------
+# LOG FILE ARCHIVE
+#
+# Run the midnight log file archive (messaging.archive_ic3log_file) at this time too,
+# 'HH:MM' 24-hour. Only the log files are archived, the other midnight tasks are not
+# run. Tests icloud3.log-0.log → icloud3.log-1.log. None=Off
+LOG_ARCHIVE_HHMM = None
+# LOG_ARCHIVE_HHMM = '15:00'
+
 
 
 
@@ -202,6 +221,9 @@ def test_controls_enabled_msg():
     if SRP_INIT_400_USERNAME:
         test_controls_msg += (f"{CRLF_DOT}SRP signin/init 400 (-900007), "
                                 f"{SRP_INIT_400_USERNAME} (SRP_INIT_400_USERNAME)")
+    if SRP_COMPLETE_401_20101_USERNAME:
+        test_controls_msg += (f"{CRLF_DOT}SRP signin/complete 401 (-20101) with trustTokens [], "
+                                f"{SRP_COMPLETE_401_20101_USERNAME} (SRP_COMPLETE_401_20101_USERNAME)")
     if UPW_VALIDATION_400_USERNAME:
         test_controls_msg += (f"{CRLF_DOT}UPW Validation 400 (-900007), "
                                 f"{UPW_VALIDATION_400_USERNAME} (UPW_VALIDATION_400_USERNAME)")
@@ -211,6 +233,9 @@ def test_controls_enabled_msg():
     if MOBAPP_NOTIFY_MSG:
         test_controls_msg += (f"{CRLF_DOT}MobApp Test Notify Msg, "
                                 f"{MOBAPP_NOTIFY_MSG} (MOBAPP_NOTIFY_MSG)")
+    if LOG_ARCHIVE_HHMM:
+        test_controls_msg += (f"{CRLF_DOT}Log File Archive, "
+                                f"{LOG_ARCHIVE_HHMM} (LOG_ARCHIVE_HHMM)")
     if EVLOG_MAX_RECDS:
         test_controls_msg += (f"{CRLF_DOT}Event Log Max Recds, "
                                 f"{EVLOG_MAX_RECDS} (EVLOG_MAX_RECDS)")

@@ -62,6 +62,17 @@ import homeassistant.util.dt as dt_util
 from ..startup              import config_file
 import traceback
 
+# DistTo Devices EvLog msg is only posted when a distance changes by more than
+# max(min change, pct of the distance). Filters GPS jitter and travelling together
+DIST_TO_DEVICES_MIN_CHANGE_M   = 50
+DIST_TO_DEVICES_MIN_CHANGE_PCT = .05
+
+# Traveling With EvLog msg - Other devices not in a zone that are this close with a
+# location this fresh. Devices traveling together are located 3-15 secs apart, which
+# is 100-400m at highway speeds (see waze.py), so NEAR_DEVICE_DISTANCE (25m) is too small
+TRAVELING_WITH_DISTANCE_M = 500
+TRAVELING_WITH_LOC_AGE_SECS = 300
+
 # location_data fields
 LD_STATUS      = 0
 LD_ZONE_DIST   = 1
@@ -1437,7 +1448,12 @@ def update_near_device_info(Device):
     return
 
 #--------------------------------------------------------------------------------
-def set_dist_to_devices(post_event_msg=False):
+def set_dist_to_devices(post_event_msg=False, only_if_changed=False):
+        '''
+        post_event_msg - Post the DistTo Devices msg
+        only_if_changed - Post it only if a distance changed since it was last posted
+                    (15-min timer). Startup always posts it.
+        '''
 
         # for Device in Gb.Devices:
         #     Device.near_device_group = 0
@@ -1470,14 +1486,49 @@ def set_dist_to_devices(post_event_msg=False):
                 Device_from.dist_to_devices_data = dist_to_devices_data
                 Device_from.dist_to_devices_secs = Device_from.loc_data_secs
 
-                if post_event_msg and dist_to_devices_data != []:
+                if (post_event_msg
+                        and dist_to_devices_data != []
+                        and (only_if_changed is False
+                            or _is_dist_to_devices_changed(Device_from))):
                     event_msg =(f"DistTo Devices > "
                                 f"{format_dist_to_devices_msg(Device_from)}")
                     post_event(devicename_from, event_msg)
 
+                    Device_from.dist_to_devices_posted = \
+                            {Device_to.devicename: dist_to_m
+                                    for dist_to_m, Device_to, loc_time_secs in dist_to_devices_data}
+
             except Exception as err:
                 # log_exception(err)
                 pass
+
+#...............................................................................
+def _is_dist_to_devices_changed(Device):
+    '''
+    Compare the distances to the other devices with the ones from the last time the
+    DistTo Devices msg was posted. Only the distance matters, a newer location time
+    with the same distance (paused, travelling together, both in the same zone) is
+    not a change. A device not in either list counts as 0m (no location yet or at the
+    same gps location), so a device getting its first location is a change.
+
+    Return:
+        True - A distance changed (the caller saves the new distances when it posts)
+        False - No change
+    '''
+    dist_to_m_by_devicename = {Device_to.devicename: dist_to_m
+                                    for dist_to_m, Device_to, loc_time_secs in Device.dist_to_devices_data}
+
+    devicenames = set(dist_to_m_by_devicename) | set(Device.dist_to_devices_posted)
+    for devicename in devicenames:
+        dist_to_m  = dist_to_m_by_devicename.get(devicename, 0)
+        posted_m   = Device.dist_to_devices_posted.get(devicename, 0)
+        min_change = max(DIST_TO_DEVICES_MIN_CHANGE_M,
+                        max(dist_to_m, posted_m) * DIST_TO_DEVICES_MIN_CHANGE_PCT)
+
+        if abs(dist_to_m - posted_m) > min_change:
+            return True
+
+    return False
 
 #...............................................................................
 def format_dist_to_devices_msg(Device, max_dist_to_m=HIGH_INTEGER, time=False, age=True):
@@ -1690,18 +1741,65 @@ def set_nearby_devices_group():
 
 #--------------------------------------------------------------------------------
 def post_near_devices_msg(Device):
+    '''
+    Write the 'Near Devices > devices' msg to the iCloud3 log.
+
+    12/17 The 'Together >' msg is now posted by tracking/together.py. The per-device
+    version is commented out below.
+
+    12/13 Replaced the 'Near Devices > devices' EvLog msg (the NEAR_DEVICE_DISTANCE
+    group, not zone aware, posted at home). It is still written to the iCloud3 log
+    below (log_info_msg) for now.
+    '''
+    # 12/13 Near Devices msg is written to the iCloud3 log only (was post_event)
     try:
-        if Device.near_device_group > 0:
+        # Write it once per group change. Save it on every group member so the other
+        # members do not write it again when they are updated
+        if Device.near_device_group == 0:
+            Device.near_device_msg = ''
+
+        else:
             for dev_group, ndg_Devices in Gb.Devices_by_nearby_group.items():
                 if Device not in ndg_Devices:
                     continue
 
                 ndg_list = list_to_str([ndg_Device.fname for ndg_Device in ndg_Devices])
-                for ndg_Device in ndg_Devices:
-                    if ndg_list != Device.near_device_msg:
-                        post_event(ndg_Device, f"Near Devices > {ndg_list}")
-                        Device.near_device_msg = ndg_list
+                if ndg_list != Device.near_device_msg:
+                    # post_event(ndg_Device, f"Near Devices > {ndg_list}")
+                    log_info_msg(Device, f"Near Devices > {ndg_list}")
+                    for ndg_Device in ndg_Devices:
+                        ndg_Device.near_device_msg = ndg_list
+                break
 
     except Exception as err:
         log_exception(err)
         pass
+
+    # 12/17 Replaced by the Together groups in tracking/together.py (together.update_together_groups)
+    # # Traveling With msg
+    # try:
+    #     if Device.loc_data_secs == 0 or Device.isnotin_zone_or_statzone is False:
+    #         Device.traveling_with_msg = ''
+    #         return
+
+    #     traveling_with_fnames = []
+    #     for _Device in Gb.Devices_by_devicename.values():
+    #         if (_Device is Device
+    #                 or _Device.loc_data_secs == 0
+    #                 or _Device.isnotin_zone_or_statzone is False
+    #                 or abs(Device.loc_data_secs - _Device.loc_data_secs) > TRAVELING_WITH_LOC_AGE_SECS):
+    #             continue
+
+    #         dist_to_m = Device.distance_m(_Device.loc_data_latitude, _Device.loc_data_longitude)
+    #         if dist_to_m <= TRAVELING_WITH_DISTANCE_M:
+    #             traveling_with_fnames.append(_Device.fname)
+
+    #     traveling_with_msg = list_to_str(traveling_with_fnames)
+    #     if traveling_with_msg and traveling_with_msg != Device.traveling_with_msg:
+    #         post_event(Device, f"Together > {traveling_with_msg}")
+
+    #     Device.traveling_with_msg = traveling_with_msg
+
+    # except Exception as err:
+    #     log_exception(err)
+    #     pass

@@ -553,15 +553,20 @@ class Waze(object):
                                 secs_now, devicename, dir_sign))
 
 #--------------------------------------------------------------------
-    def _pause_waze_rate_limited(self):
+    def _pause_waze_rate_limited(self, retry_after_secs=None):
         '''
         Waze rejected the request with HTTP 429 (Too Many Requests). Pause Waze for
         10/20/30/60-mins (or the Retry-After time if longer) for each consecutive 429.
         Waze limits requests by the internet address so other iCloud3 installs on the
         same network count against the limit too.
+
+        retry_after_secs - Retry-After from another WazeRouteCalc (Waze History Recalculate)
         '''
+        if retry_after_secs is None:
+            retry_after_secs = self.WazeRouteCalc.retry_after_secs
+
         pause_secs = RATE_LIMIT_PAUSE_SECS[min(self.rate_limited_cnt, len(RATE_LIMIT_PAUSE_SECS)-1)]
-        pause_secs = max(pause_secs, self.WazeRouteCalc.retry_after_secs)
+        pause_secs = max(pause_secs, retry_after_secs)
         self.rate_limited_cnt += 1
 
         self.error_server_unavailable_secs = time_now_secs() + pause_secs

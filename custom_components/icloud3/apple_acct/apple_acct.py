@@ -327,6 +327,8 @@ class AppleAcctManager(object):
             self.dsid               = ''
             self.session_id         = ''
             self.trust_token        = ''
+            self.untrusted_trust_token = ''   # Last token blanked by untrust_session_and_authenticate
+            self.srp_service_error  = ''      # signin/complete serviceErrors code ('-20101')
             self.trust_token_expire_in_days = HIGH_INTEGER
             self.session_token      = ''
             self.scnt               = ''
@@ -399,6 +401,7 @@ class AppleAcctManager(object):
             self.setup_error(None)
             # A startup login retry worked, the 'Login Failed ... Login Retry' alert is stale
             update_alert_sensor(Source=self, error='login_failed', clear=True)
+            update_alert_sensor(Source=self, error='apple_acct_locked', clear=True)
             self.get_trusted_devices()
 
             post_greenbar_msg(f"Apple Acct > {self.apple_user}, Refresh Location Data")
@@ -411,13 +414,25 @@ class AppleAcctManager(object):
         self.setup_error(self.response_code)
 
         if self.validate_aa_upw is False:
-            post_alert( f"Login or Authentication Failed, "
-                    f"{self.error_reason}, "
-                    f"Server-{self.apple_server_location}, "
-                    "Location data not refreshed")
-            update_alert_sensor(Source=self, error='login_failed',
-                                alert_msg=( f"{self.apple_user} > Login Failed, "
-                                            f"{self.error_reason}"))
+            # Apple says the Apple Acct is locked (serviceError -20209 or dsInfo 'locked'). Post the
+            # locked alert instead of the generic 'unknown Apple Acct or Acct locked' one.
+            # The key is aas.REPAIR_ISSUE_ACCT_LOCKED (start_ic3._check_apple_acct_status_issues
+            # posts the same alert at startup), not imported to avoid a circular import.
+            if self.account_locked:
+                post_alert( f"Login or Authentication Failed, "
+                        f"Apple Acct is Locked, "
+                        "Location data not refreshed")
+                update_alert_sensor(Source=self, error='login_failed', clear=True)
+                update_alert_sensor(Source=self, error='apple_acct_locked',
+                                    alert_msg=f"{self.apple_user} > Apple Acct is Locked")
+            else:
+                post_alert( f"Login or Authentication Failed, "
+                        f"{self.error_reason}, "
+                        f"Server-{self.apple_server_location}, "
+                        "Location data not refreshed")
+                update_alert_sensor(Source=self, error='login_failed',
+                                    alert_msg=( f"{self.apple_user} > Login Failed, "
+                                                f"{self.error_reason}"))
 
         log_banner('finish', self.apple_user)
         return False
@@ -528,6 +543,48 @@ class AppleAcctManager(object):
 #----------------------------------------------------------------------------
     def code_description(self, code):
         return f"{HTTP_RESPONSE_CODES.get(code, 'Other Error')} ({code})"
+
+    @property
+    def srp_signin_wait_secs(self):
+        '''
+        Secs until the next Password SRP signin can be sent without the
+        SRP_SIGNIN_MIN_INTERVAL_SECS wait (_wait_for_srp_signin_interval). 0 = now
+        '''
+        last_secs = Gb.srp_signin_complete_secs_by_apple_id.get(self.apple_id, 0)
+        if last_secs == 0:
+            return 0
+
+        return max(0, SRP_SIGNIN_MIN_INTERVAL_SECS - secs_since(last_secs))
+
+    @property
+    def pw_signin_refused_desc(self):
+        '''
+        Why the Password Sign-in done to request an Auth Code failed. The password was
+        already accepted (startup, Configure), so a 400/401 (-20101 'Check the account
+        information') is Apple refusing the sign-in, not a wrong password (issue #763).
+        '''
+        code = self.response_code_pw
+        service_error = f"/{self.srp_service_error}" if self.srp_service_error else ''
+
+        if code in [400, 401, 401.1]:
+            return f"Apple refused the Sign-in ({code}{service_error})"
+
+        if self.is_pw_signin_locked:
+            return (f"Apple Acct is Locked ({code}{service_error}), unlock it at "
+                    f"https://iforgot.apple.com")
+
+        return f"{HTTP_RESPONSE_CODES.get(code, 'Other Error')} ({code}{service_error})"
+
+    @property
+    def is_pw_signin_locked(self):
+        '''
+        The last Password Sign-in was refused because Apple locked the Apple Acct (403,
+        serviceError -20209). srp_service_error is checked too: account_locked is reset
+        from the dsInfo 'locked' item when the session is restored after the failed
+        sign-in (_restore_session_after_failed_signin).
+        '''
+        return (self.response_code_pw == 403
+                and (self.account_locked or self.srp_service_error == '-20209'))
 
 #---------------------------------------------------------------------------
     @property
@@ -998,6 +1055,7 @@ class AppleAcctManager(object):
             False - Invalid Password or other error
         '''
         self.login_successful_srp = False
+        self.srp_service_error    = ''
         apple_id = apple_id if apple_id is not None else self.apple_id
         password = password if password is not None else self.password
 
@@ -1095,7 +1153,18 @@ class AppleAcctManager(object):
         if m1 and m2:
             data = {"c": c, "m1": m1, "m2": m2}
 
-        data = self._srp_icloud_io_signin_complete(apple_id, data)
+        # TEST CODE - Issue #763, simulate signin/complete with trustTokens [] refused (401/-20101)
+        if (TEST.SRP_COMPLETE_401_20101_USERNAME in (self.apple_id, self.apple_user)
+                and is_empty(self.session_data.get('trust_token'))):
+            TEST.SRP_COMPLETE_401_20101_USERNAME = None
+            Gb.srp_signin_complete_secs_by_apple_id[apple_id] = time_now_secs()
+            # response_code is a read-only property of iCloudSession.response_code
+            self.iCloudSession.response_code = 401
+            data = {'serviceErrors': [{'code': '-20101'}]}
+            log_info_msg(f"{self.apple_user}, TEST > SRP_COMPLETE_401_20101_USERNAME, "
+                            f"signin/complete not sent, Code-401 (-20101) simulated")
+        else:
+            data = self._srp_icloud_io_signin_complete(apple_id, data)
 
         if Gb.internet_error:
             post_error_msg(f"{self.code_description(-4)} ({self.response_code})")
@@ -1106,6 +1175,9 @@ class AppleAcctManager(object):
 
         # if upw_valid is False:
         if self.response_code not in [200, 409]:
+            # icloud_io returns {} on an error response, the body is in iCloudSession.data
+            self.srp_service_error = (self._srp_service_error_code(data or {})
+                    or self._srp_service_error_code(getattr(self.iCloudSession, 'data', {}) or {}))
             self.setup_error(self.response_code)
             return False
 
@@ -2582,9 +2654,25 @@ class AppleAcctManager(object):
         was_login_successful = self.login_successful
 
         self.session_data['session_token'] = ''
-        self.session_data['trust_token']   = ''
         self.session_token = ''
-        self.trust_token   = ''
+
+        # The trust token is sent in the signin/complete trustTokens. An expired one
+        # (reauth needed) gets the 409 2fa challenge the Auth Code is requested against.
+        # With trustTokens [] Apple refused the correct password as a bad one (401,
+        # serviceError -20101, issue #763). A still valid token gets a 200 (no 2fa
+        # challenge), so it is only blanked when the session is still trusted
+        # (Refresh Security Key names needs the 409).
+        # The blanked token is kept in untrusted_trust_token for the 401 -20101 retry below.
+        if self.is_reauth_needed is False:
+            if isnot_empty(self.session_data.get('trust_token')):
+                self.untrusted_trust_token = self.session_data['trust_token']
+            self.session_data['trust_token'] = ''
+            self.trust_token = ''
+
+        log_debug_msg(  f"{self.apple_user}, Untrust Session, "
+                        f"Reauth Needed-{self.is_reauth_needed}, "
+                        f"TrustToken-{'Kept' if self.session_data.get('trust_token') else 'None'}, "
+                        f"Saved TrustToken-{'Yes' if self.untrusted_trust_token else 'No'}")
 
         self.delete_trust_cookie()
 
@@ -2594,6 +2682,28 @@ class AppleAcctManager(object):
         self.clear_srp_signin_session()
 
         self.authenticate()
+
+        # Issue #763 - Apple refused the correct password sent with trustTokens []
+        # (401 -20101). Sign in again with the token saved when it was blanked: an
+        # expired one gets the 409 2fa challenge, a still valid one a 200 (logged in,
+        # no Auth Code). authenticate waits out SRP_SIGNIN_MIN_INTERVAL_SECS first.
+        if (self.login_successful_srp is False
+                and self.srp_service_error == '-20101'
+                and is_empty(self.session_data.get('trust_token'))
+                and isnot_empty(self.untrusted_trust_token)):
+            log_info_msg(   f"{self.apple_user}, Password Sign-in Refused (401/-20101) with "
+                            f"no Trust Token, Retrying with the saved Trust Token")
+            post_event( f"Apple Acct > {self.account_owner}, Password Sign-in Refused "
+                        f"(401/-20101), Retrying with the saved Trust Token")
+            self.session_data['trust_token'] = self.untrusted_trust_token
+            self.trust_token = self.untrusted_trust_token
+
+            self.authenticate()
+
+            log_info_msg(   f"{self.apple_user}, Password Sign-in Retry with the saved Trust Token, "
+                            f"Successful-{self.login_successful_srp is True} "
+                            f"({self.response_code_pw}"
+                            f"{'/' + self.srp_service_error if self.srp_service_error else ''})")
 
         if (self.login_successful_srp is False
                 and was_login_successful

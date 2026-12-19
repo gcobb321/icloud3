@@ -252,8 +252,8 @@ def stage_4_setup_data_sources():
             for AppleAcct in Gb.AppleAcct_by_apple_id.values():
                 if AppleAcct.account_locked:
                     post_error_msg( f"{EVLOG_ERROR}Apple Account {AppleAcct.account_owner} "
-                                    f"is Locked. Log onto www.icloud.com and unlock "
-                                    f"your account to reauthorize location services.")
+                                    f"is Locked. Go to https://iforgot.apple.com to unlock "
+                                    f"it. Signing into www.icloud.com does not unlock it.")
                 # Tell HA to generate reauth needed notification that will be handled
                 # handled in config_flow
                 if AppleAcct.is_reauth_needed:

@@ -1,6 +1,6 @@
 from ..global_variables import GlobalVariables as Gb
 from ..const            import (EVLOG_NOTICE, EVLOG_ALERT, DATETIME_ZERO,
-                                HIGH_INTEGER )
+                                HIGH_INTEGER, GB_ITEM, )
 from ..const_config     import (CONF_TRACK_FROM_ZONES, )
 from ..const_char       import (CRLF_DOT, CRLF, RARROW2, )
 
@@ -10,7 +10,8 @@ from ..utils.messaging  import (format_filename,
                                 post_greenbar_msg,
                                 refresh_event_log, log_info_msg, log_error_msg, log_exception,
                                 _evlog, _log, )
-from ..utils.time_util  import (datetime_now, format_timer, )
+from ..utils.time_util  import (datetime_now, format_timer, time_now_secs, secs_to_time,
+                                secs_to_hhmm, )
 from ..utils.dist_util  import (mi_to_km, gps_distance_km, format_dist_km,)
 
 from ..tracking.waze_route_calc_ic3 import WazeRouteCalculator
@@ -22,6 +23,7 @@ import sqlite3
 from sqlite3 import Error
 import threading
 import homeassistant.util.dt as dt_util
+from datetime import datetime
 
 
 #<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
@@ -34,9 +36,9 @@ ZON_ZONE = 1
 ZON_ENTITY_ID = 2
 ZON_LAT  = 3
 ZON_LONG = 4
-ZON_STATUS = 5          # 0-Useable, 1=Moved and needs Recalc Done
+ZON_STATUS = 5          # 0-Useable, 1=Needs Recalculate Time/Dist (resumes at midnight)
 ZON_UPDATED = 6
-ZON_RECALC_RECD = 7     # Last recd recalculated for restart (0-beginning)
+ZON_RECALC_RECD = 7     # loc_id of the last recd recalculated for restart (0-beginning)
 
 # Create the zones table
 CREATE_ZONES_TABLE = '''
@@ -74,6 +76,21 @@ UPDATE_ZONES_TABLE = '''
             recalc_recd = ?
         WHERE zone_id = ?
     '''
+
+# Recalculate Time/Distance status, zone_data - [status, recalc_recd, zone_id]
+#   status      - 1=Needs to be recalculated (resumes at midnight), 0=Done
+#   recalc_recd - loc_id of the last location record recalculated (0=start at the beginning)
+UPDATE_ZONES_RECALC_STATUS = '''
+    UPDATE zones
+        SET status = ?,
+            recalc_recd = ?
+        WHERE zone_id = ?
+    '''
+
+# Recalculate Time/Distance - Waze limits the requests (HTTP 429, ~90/hour by internet
+# address, shared with tracking). It only runs while every tracked device is in a zone
+# (tracking sends few Waze requests then) and spaces out the requests (~40/hour).
+RECALC_SECS_BETWEEN_REQUESTS = 90
 
 #<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
 #
@@ -184,6 +201,17 @@ class WazeRouteHistory(object):
         self.is_refreshing_map_sensor                    = False
         self.wazehist_recalculate_time_dist_abort_flag   = False
         self.wazehist_recalculate_time_dist_running_flag = False
+        self.recalc_request_cnt                          = 0
+        self.recalc_remaining_cnt                        = 0   # Records left in all pending zones
+        self.recalc_progress_msg                         = ''  # Last progress msg (Zone, Done, ...)
+        self.recalc_progress_posted_secs                 = 0   # Progress msg is posted every hour
+        self.recalc_progress_args                        = ('', 0, 0)
+        self.recalc_pending_progress                     = None  # (zone_dname, done, total), greenbar
+        self.recalc_pending_checked_secs                 = 0     # Read from the db once a minute
+        # An iCloud3 restart re-runs __init__ on this same object (start_ic3), so
+        # 'Gb.WazeHist is not self' does not stop a running recalc thread. Each init gets
+        # a new run id, a thread started before it stops (_is_recalc_run_replaced).
+        self.recalc_run_id = getattr(self, 'recalc_run_id', 0) + 1
 
         self.connection = None
         self.cursor     = None
@@ -540,9 +568,12 @@ class WazeRouteHistory(object):
             waze_process = 'Update Waze Map Sensor'
             self.wazehist_update_track_sensor()
 
+            # Start a scheduled recalculation or resume the one that was not finished
             waze_process = 'Recalculate Travel Time/Distance'
             if Gb.is_recalc_wazehist_time_dist:
                 Gb.is_recalc_wazehist_time_dist = False
+                self.wazehist_recalculate_time_dist_all_zones(start_new=True)
+            elif self.is_recalc_pending:
                 self.wazehist_recalculate_time_dist_all_zones()
 
         except Exception as err:
@@ -633,8 +664,22 @@ class WazeRouteHistory(object):
 #   NOTE: RUNS EACH NIGHT AT MIDNIGHT
 #
 #<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
-    def wazehist_recalculate_time_dist_all_zones(self):
+    def wazehist_recalculate_time_dist_all_zones(self, start_new=False):
+        '''
+        Start the Recalculate Time/Distance in a background thread so it does not hold up
+        tracking.
+
+        start_new:
+            True  - Mark every zone as needing a recalculation and start at the beginning
+            False - Resume the zones that were not finished (zones.status=1)
+
+        Waze limits the requests (HTTP 429, ~90/hour by internet address). It only runs
+        while every tracked device is in a zone and the requests are spread out
+        (RECALC_SECS_BETWEEN_REQUESTS). When it stops, it is resumed by the 5-min timer
+        in icloud3_main when every tracked device is in a zone again.
+        '''
         if self.connection is None: return
+        if self.wazehist_recalculate_time_dist_running_flag: return
 
         try:
             # Set another WazeRouteCalc object so recalculating all of the history will not effect
@@ -642,188 +687,520 @@ class WazeRouteHistory(object):
             if self.WazeRouteCalc is None:
                 self.WazeRouteCalc = WazeRouteCalculator(Gb.Waze.waze_region, Gb.Waze.waze_realtime)
 
-            self.wazehist_recalculate_time_dist(all_zones_flag=True)
-        except:
-            post_event("Waze Hist > Error encountered recalculating time/distance values")
+            if start_new:
+                for zone, zone_id in Gb.wazehist_zone_id.items():
+                    if zone_id != HIGH_INTEGER:
+                        self._update_record(UPDATE_ZONES_RECALC_STATUS, [1, 0, abs(zone_id)])
 
-
-    def wazehist_recalculate_time_dist(self, all_zones_flag=False):
-        '''
-        Various maintenance functions:
-            1.  Recalculate the one time/distance values based on the current zone location for
-                zones that have been moved since they were added.
-        '''
-        if self.connection is None: return
-
-        start_time = time.perf_counter()
-
-        # Cycle through the zones. If the location change flag is set, cycle through the
-        # Waze History Database for those zones and recalculate the time & distance.
-        try:
-            records = self._get_all_records('locations')
-            self.total_recd_cnt = len(records)
-
-            if self.connection is None:
-                post_event( f"{EVLOG_NOTICE}Waze History Database > Warning, Waze Time/Distance "
-                            "is disabled in the iCloud3 configuration")
-
-            # Set the Abort Flag which is picked up in the update routine that is running
-            # in another thread or as an asyncio task
-            if self.wazehist_recalculate_time_dist_running_flag:
-                self.wazehist_recalculate_time_dist_abort_flag = True
-                post_event("Waze History > Update stopped")
+            if self.is_recalc_pending is False:
                 return
 
-            self.total_recd_cnt = self.total_recds_cnt = self.total_update_cnt = self.total_deleted_cnt = 0
+            # Wait for every tracked device to be in a zone and for a Waze pause to end.
+            # Only post a msg for a new run, a resume is checked every 5-mins.
+            if Gb.Waze.error_server_unavailable_secs > time_now_secs():
+                if start_new:
+                    post_event( f"{EVLOG_NOTICE}WazeHist Recalc > "
+                                f"Waze is paused until "
+                                f"{secs_to_time(Gb.Waze.error_server_unavailable_secs)}, "
+                                f"Starts when all devices are in a zone after that")
+                return
 
+            if self.is_every_device_in_a_zone is False:
+                if start_new:
+                    post_event( f"{EVLOG_NOTICE}WazeHist Recalc > "
+                                f"Starts when all devices are in a zone")
+                return
+
+            self.wazehist_recalculate_time_dist_abort_flag   = False
             self.wazehist_recalculate_time_dist_running_flag = True
-            for zone, zone_id in Gb.wazehist_zone_id.items():
-                if self.wazehist_recalculate_time_dist_abort_flag:
-                    break
-                elif all_zones_flag:
-                    pass
-                elif zone_id > 0:       # zone_id whose location changed will be negative
+            recalc_thread = threading.Thread(target=self.wazehist_recalculate_time_dist,
+                                name='iCloud3-WazeHistRecalc',
+                                daemon=True)
+            recalc_thread.recalc_run_id = self.recalc_run_id
+            recalc_thread.start()
+
+        except Exception as err:
+            log_exception(err)
+            self.wazehist_recalculate_time_dist_running_flag = False
+            post_event("Waze Hist > Error encountered recalculating time/distance values")
+
+#--------------------------------------------------------------------
+    @property
+    def is_recalc_pending(self):
+        '''
+        A zone still needs to be recalculated (zones.status=1). This is saved in the
+        database so the recalculation resumes after a restart.
+        '''
+        if self.connection is None: return False
+
+        try:
+            zone_ids = [str(abs(zone_id)) for zone_id in Gb.wazehist_zone_id.values()
+                                            if zone_id != HIGH_INTEGER]
+            if zone_ids == []:
+                return False
+
+            criteria = f"status=1 AND zone_id IN ({','.join(zone_ids)})"
+            return self._get_record('zones', criteria) is not None
+
+        except Exception as err:
+            log_exception(err)
+            return False
+
+#--------------------------------------------------------------------
+    def wazehist_recalculate_cancel(self):
+        '''
+        Cancelled by the user. Clear the zones still waiting so it does not resume.
+        '''
+        for zone_id in Gb.wazehist_zone_id.values():
+            if zone_id != HIGH_INTEGER:
+                self._update_record(UPDATE_ZONES_RECALC_STATUS, [0, 0, abs(zone_id)])
+        self.recalc_pending_checked_secs = 0     # Refresh the greenbar counts
+
+#--------------------------------------------------------------------
+    @property
+    def is_every_device_in_a_zone(self):
+        '''
+        Every tracked device (not paused) is in a zone, not a Stationary Zone. Tracking
+        sends few Waze requests then, so the Recalculate can use them. A device in a
+        Stationary Zone still uses Waze for the distance to the tracked from zone.
+        '''
+        try:
+            for Device in Gb.Devices_by_devicename_tracked.values():
+                if Device.is_tracking_paused:
                     continue
+                if Device.isin_nonstatzone is False:
+                    return False
+            return True
 
-                Zone            = Gb.Zones_by_zone[zone]
-                zone_dname      = Zone.dname
-                zone_from_loc   = f"{Zone.latitude},{Zone.longitude}"
-                zone_id         = abs(zone_id)
+        except Exception as err:
+            log_exception(err)
+            return False
 
-                recd_cnt, recds_cnt, update_cnt, deleted_cnt = \
-                        self._cycle_through_wazehist_records(zone_id, zone_dname, zone_from_loc)
+#--------------------------------------------------------------------
+    def _is_recalc_stopped(self):
+        '''
+        Stop the recalculation if it was cancelled, iCloud3 was restarted (a new
+        WazeRouteHistory object), the Waze requests are paused (429, server error)
+        or a tracked device left its zone
+        '''
+        return (self.wazehist_recalculate_time_dist_abort_flag
+                or self.connection is None
+                or Gb.WazeHist is not self
+                or self._is_recalc_run_replaced
+                or Gb.internet_error
+                or Gb.Waze.error_server_unavailable_secs > time_now_secs()
+                or self.is_every_device_in_a_zone is False)
 
-                self.total_recd_cnt    += recd_cnt
-                self.total_recds_cnt   += recds_cnt
-                self.total_update_cnt  += update_cnt
-                self.total_deleted_cnt += deleted_cnt
-                restart_cnt = 0 if recd_cnt == recds_cnt else recd_cnt
+#--------------------------------------------------------------------
+    @property
+    def _is_recalc_run_replaced(self):
+        '''
+        True in a recalc thread started before iCloud3 was restarted (__init__ re-run).
+        Always False outside the recalc thread.
+        '''
+        return (getattr(threading.current_thread(), 'recalc_run_id', self.recalc_run_id)
+                    != self.recalc_run_id)
 
-                zone_data = [Zone.latitude5, Zone.longitude5, 0, datetime_now(), restart_cnt, zone_id]
+#--------------------------------------------------------------------
+    def _recalc_wait(self):
+        '''
+        Wait between the Waze requests. Check for a stop every few secs so a cancel
+        is handled right away.
+        '''
+        wait_until_secs = time_now_secs() + RECALC_SECS_BETWEEN_REQUESTS
+        while time_now_secs() < wait_until_secs:
+            if self._is_recalc_stopped():
+                return
+            time.sleep(5)
 
-                self._update_record(UPDATE_ZONES_TABLE, zone_data)
+#--------------------------------------------------------------------
+    def _recalc_zone_criteria(self, zone_id, zone_recd):
+        '''
+        The locations criteria for the zone's records not recalculated yet. They start
+        after the lat_long_key of the last record done (zones.recalc_recd=loc_id). If that
+        record no longer exists, start at the beginning.
 
-                if self.wazehist_recalculate_time_dist_abort_flag:
-                    break
+        Return: criteria, last_loc_id (0=start at the beginning)
+        '''
+        criteria = f"zone_id={zone_id}"
+        last_loc_id = zone_recd[ZON_RECALC_RECD] or 0
+        if last_loc_id > 0:
+            last_recd = self._get_record('locations', f"loc_id={last_loc_id}")
+            if last_recd is not None and last_recd[LOC_ZONE_ID] == zone_id:
+                criteria += f" AND lat_long_key > '{last_recd[LOC_LAT_LONG_KEY]}'"
+            else:
+                last_loc_id = 0
+
+        return criteria, last_loc_id
+
+#--------------------------------------------------------------------
+    def _recalc_remaining_recd_cnt(self):
+        '''
+        Number of records not recalculated yet in all of the pending zones
+        '''
+        remaining_cnt = 0
+        for zone, zone_id in Gb.wazehist_zone_id.items():
+            if zone_id == HIGH_INTEGER:
+                continue
+            zone_id   = abs(zone_id)
+            zone_recd = self._get_record('zones', f"zone_id={zone_id}")
+            if zone_recd is None or zone_recd[ZON_STATUS] != 1:
+                continue
+
+            criteria, last_loc_id = self._recalc_zone_criteria(zone_id, zone_recd)
+            cnt_recd = self._sql(f"SELECT count(*) FROM locations WHERE {criteria}", fetchone=True)
+            remaining_cnt += cnt_recd[0] if cnt_recd else 0
+
+        return remaining_cnt
+
+#--------------------------------------------------------------------
+    def _recalc_remaining_time_msg(self, done_time=False):
+        '''
+        Estimated time left (one Waze request every RECALC_SECS_BETWEEN_REQUESTS). It only
+        runs while every tracked device is in a zone so it takes longer when someone leaves.
+
+        Return: '1.4 days' or '1.4 days (Sun 3:04a)' ('3.5 hrs (9:45p)' if done today)
+        '''
+        remaining_secs = self.recalc_remaining_cnt * RECALC_SECS_BETWEEN_REQUESTS
+        time_msg = format_timer(remaining_secs)
+        if done_time is False:
+            return time_msg
+
+        done_secs = time_now_secs() + remaining_secs
+        done_at   = secs_to_hhmm(done_secs)
+        if datetime.fromtimestamp(done_secs).date() != datetime.now().date():
+            done_at = f"{datetime.fromtimestamp(done_secs).strftime('%a')} {done_at}"
+
+        return f"{time_msg} ({done_at})"
+
+#--------------------------------------------------------------------
+    def _recalc_progress(self, zone_dname, done_cnt, zone_recd_cnt, est_time=True):
+        '''
+        The progress text used by every Recalculate msg (EvLog and greenbar) so they all
+        have the same format. The counts are for the zone being recalculated and include
+        the records done before a resume. The time covers every zone not done yet.
+        est_time=False is used when it stopped (there is no completion time then).
+
+        Return: 'Zone-Home, Recd-276 of 1229 (22%), Estimate Time Left-1.1 days (Sun 3:08a)'
+        '''
+        self.recalc_progress_msg  = self._recalc_progress_counts(zone_dname, done_cnt, zone_recd_cnt)
+        self.recalc_progress_args = (zone_dname, done_cnt, zone_recd_cnt)
+        if self.recalc_remaining_cnt > 0 and est_time:
+            self.recalc_progress_msg += (f", Estimate Time Left-"
+                                        f"{self._recalc_remaining_time_msg(done_time=True)}")
+
+        return self.recalc_progress_msg
+
+#--------------------------------------------------------------------
+    @staticmethod
+    def _recalc_progress_counts(zone_dname, done_cnt, zone_recd_cnt):
+        '''
+        Return: 'Zone-Home, Recd-276 of 1229 (22%)'
+        '''
+        done_pct = (done_cnt / zone_recd_cnt * 100) if zone_recd_cnt else 100
+        return (f"Zone-{zone_dname}, "
+                f"Recd-{done_cnt} of {zone_recd_cnt} ({done_pct:.0f}%)")
+
+#--------------------------------------------------------------------
+    def recalc_greenbar_msg(self):
+        '''
+        The Recalculate greenbar line. icloud3_main adds it to the greenbar alerts it
+        rebuilds every 5-secs, it is the only place the greenbar is updated. (A running
+        Recalculate used to post its own msg and stop the rebuild, other msgs like
+        'Auth with TrustToken' were then never cleared.)
+
+        Return: '' or
+            Running - 'WazeHist Recalc > Zone-Home, Recd-290 of 1229 (24%),
+                        Estimate Time Left-22.9 hrs (Sun 3:16a)
+                        Select Action > WazeHist Recalculate... again to cancel'
+            Waiting - 'WazeHist Recalc > Zone-Home, Recd-290 of 1229 (24%),
+                        Resumes at 7:25a' (after a restart, a device is away, Waze paused)
+        '''
+        if self.connection is None:
+            return ''
+
+        if self.wazehist_recalculate_time_dist_running_flag:
+            if self.recalc_progress_msg == '':
+                return ''
+            return (f"{GB_ITEM}WazeHist Recalc > {self.recalc_progress_msg}"
+                    f"{CRLF}Select Action > WazeHist Recalculate... again to cancel")
+
+        try:
+            # This is called every 5-secs, read the counts from the database once a minute
+            if time_now_secs() >= self.recalc_pending_checked_secs + 60:
+                self.recalc_pending_checked_secs = time_now_secs()
+                self.recalc_pending_progress = self._recalc_pending_progress()
+
+            if self.recalc_pending_progress is None:
+                return ''
+
+            # Resumed by the icloud3_main 5-min timer when every tracked device is in a zone
+            if Gb.Waze.error_server_unavailable_secs > time_now_secs():
+                resume_msg = (f"Resumes after "
+                                f"{secs_to_hhmm(Gb.Waze.error_server_unavailable_secs)} "
+                                f"when all devices are in a zone")
+            elif self.is_every_device_in_a_zone is False:
+                resume_msg = "Resumes when all devices are in a zone"
+            else:
+                secs_now   = time_now_secs()
+                resume_msg = f"Resumes at {secs_to_hhmm(secs_now - (secs_now % 300) + 300)}"
+
+            return (f"{GB_ITEM}WazeHist Recalc > "
+                    f"{self._recalc_progress_counts(*self.recalc_pending_progress)}, "
+                    f"{resume_msg}")
+
+        except Exception as err:
+            log_exception(err)
+            return ''
+
+#--------------------------------------------------------------------
+    def _recalc_pending_progress(self):
+        '''
+        The counts for the first zone that is waiting to be recalculated
+
+        Return: (zone_dname, done_cnt, zone_recd_cnt) or None if nothing is waiting
+        '''
+        for zone, zone_id in Gb.wazehist_zone_id.items():
+            if zone_id == HIGH_INTEGER:
+                continue
+            zone_id   = abs(zone_id)
+            zone_recd = self._get_record('zones', f"zone_id={zone_id}")
+            if zone_recd is None or zone_recd[ZON_STATUS] != 1:
+                continue
+
+            criteria, last_loc_id = self._recalc_zone_criteria(zone_id, zone_recd)
+            remaining_recd = self._sql(f"SELECT count(*) FROM locations WHERE {criteria}", fetchone=True)
+            zone_recd_cnt  = self._sql(f"SELECT count(*) FROM locations WHERE zone_id={zone_id}", fetchone=True)
+            remaining_cnt  = remaining_recd[0] if remaining_recd else 0
+            zone_recd_cnt  = zone_recd_cnt[0]  if zone_recd_cnt  else 0
+            Zone = Gb.Zones_by_zone.get(zone)
+
+            return (Zone.dname if Zone else zone, zone_recd_cnt - remaining_cnt, zone_recd_cnt)
+
+        return None
+
+#--------------------------------------------------------------------
+    def wazehist_recalculate_time_dist(self):
+        '''
+        Runs in a background thread started by wazehist_recalculate_time_dist_all_zones.
+        Recalculate the time/distance values from the zone's current location for each
+        zone that needs it (zones.status=1). The last record done is saved in the zone's
+        recalc_recd field so the next run starts after it.
+        '''
+        start_time = time.perf_counter()
+        self.total_recd_cnt = self.total_recds_cnt = self.total_update_cnt = self.total_deleted_cnt = 0
+        self.recalc_request_cnt = 0
+        stopped_msg = ''
+        is_finished = False
+
+        try:
+            self.recalc_remaining_cnt = self._recalc_remaining_recd_cnt()
+
+            if Gb.Waze.error_server_unavailable_secs > time_now_secs():
+                stopped_msg = (f"Waze is paused until "
+                                f"{secs_to_time(Gb.Waze.error_server_unavailable_secs)}")
+
+            else:
+                self.recalc_progress_msg = ''
+                for zone, zone_id in list(Gb.wazehist_zone_id.items()):
+                    if zone_id == HIGH_INTEGER:
+                        continue
+
+                    zone_recd = self._get_record('zones', f"zone_id={abs(zone_id)}")
+                    if zone_recd is None or zone_recd[ZON_STATUS] != 1:
+                        continue
+
+                    zone_finished = self._recalc_zone(zone, zone_id, zone_recd)
+
+                    if zone_finished is False:
+                        break
+
+                is_finished = (self._is_recalc_stopped() is False
+                                    and self.is_recalc_pending is False)
+
+            if self.wazehist_recalculate_time_dist_abort_flag:
+                self.wazehist_recalculate_cancel()
+                stopped_msg = 'Cancelled'
+
+            elif stopped_msg == '' and is_finished is False:
+                if Gb.Waze.error_server_unavailable_secs > time_now_secs():
+                    stopped_msg = (f"Waze is paused until "
+                                    f"{secs_to_time(Gb.Waze.error_server_unavailable_secs)}")
+                elif Gb.internet_error:
+                    stopped_msg = 'Internet error'
+                elif self.is_every_device_in_a_zone is False:
+                    stopped_msg = 'A tracked device is not in a zone'
 
         except:
             post_internal_error(traceback.format_exc)
 
-        self.compress_wazehist_database()
+        # iCloud3 was restarted. The flags belong to the new run (it resumes from the
+        # db), do not reset them or post the Stopped msg.
+        if self._is_recalc_run_replaced:
+            log_info_msg("WazeHist Recalc > Stopped, iCloud3 Restarted")
+            return
 
-        running_time = time.perf_counter() - start_time
-        post_event(f"Waze History Completed > Total Time-{format_timer(running_time)}")
+        if Gb.WazeHist is self and self.connection is not None:
+            self.compress_wazehist_database()
+
+            running_time = time.perf_counter() - start_time
+            if is_finished:
+                post_event( f"{EVLOG_NOTICE}WazeHist Recalc > Completed, "
+                            f"Updated-{self.total_update_cnt}, "
+                            f"Waze Requests-{self.recalc_request_cnt}, "
+                            f"Time-{format_timer(running_time)}")
+            else:
+                event_msg =(f"{EVLOG_NOTICE}WazeHist Recalc > Stopped, "
+                            f"{stopped_msg}, ")
+                if self.recalc_progress_msg:
+                    event_msg += f"{self._recalc_progress(*self.recalc_progress_args, est_time=False)}, "
+                event_msg +=(f"Updated-{self.total_update_cnt}, "
+                            f"Waze Requests-{self.recalc_request_cnt}, "
+                            f"Time-{format_timer(running_time)}")
+                if self.wazehist_recalculate_time_dist_abort_flag is False:
+                    event_msg += ", Resumes when all devices are in a zone"
+                post_event(event_msg)
+            refresh_event_log()
 
         self.wazehist_recalculate_time_dist_running_flag = False
         self.wazehist_recalculate_time_dist_abort_flag   = False
-        Gb.is_recalc_wazehist_time_dist           = False
+        self.recalc_pending_checked_secs                 = 0     # Refresh the greenbar counts
 
 #--------------------------------------------------------------------
-    def _cycle_through_wazehist_records(self, zone_id, zone_dname, zone_from_loc):
+    def _recalc_zone(self, zone, zone_id, zone_recd):
         '''
+        Recalculate the zone's records, starting after the last one done.
 
+        Return:
+            True  - All of the zone's records are done
+            False - Stopped (cancelled, Waze paused, request limit reached)
         '''
-        criteria = (f"zone_id={abs(zone_id)}")
-        orderby  = "lat_long_key"
-        records  = self._get_all_records('locations', criteria=criteria, orderby=orderby)
+        Zone          = Gb.Zones_by_zone[zone]
+        zone_dname    = Zone.dname
+        zone_from_loc = f"{Zone.latitude},{Zone.longitude}"
+        zone_id       = abs(zone_id)
 
-        self.total_recd_cnt = len(records)
-        event_msg =(f"{EVLOG_NOTICE}Waze History > Recalculate Time/Distance Started, "
-                    f"TrackFmZone-{zone_dname}, "
-                    f"Records-{self.total_recd_cnt}")
-        post_greenbar_msg(event_msg[3:])
+        criteria, last_loc_id = self._recalc_zone_criteria(zone_id, zone_recd)
+
+        records = self._get_all_records('locations', criteria=criteria,
+                                                    orderby="lat_long_key, loc_id")
+        records = records or []
+        zone_recd_cnt = len(self._get_all_records('locations', criteria=f"zone_id={zone_id}") or [])
+        done_before_cnt = zone_recd_cnt - len(records)     # Done before a resume
+
+        event_msg =(f"{EVLOG_NOTICE}WazeHist Recalc > "
+                    f"{'Resumed' if last_loc_id else 'Started'}, "
+                    f"{self._recalc_progress(zone_dname, done_before_cnt, zone_recd_cnt)}, "
+                    f"Request Interval-{RECALC_SECS_BETWEEN_REQUESTS}s")
         post_event(event_msg)
+        self.recalc_progress_posted_secs = time_now_secs()
         refresh_event_log()
 
-        recd_cnt   = 0
-        update_cnt = 0
+        recd_cnt    = 0
+        update_cnt  = 0
         deleted_cnt = 0
         last_recd_lat_long_key = ''
         last_recd_loc_id       = 0
-        start_time = time.perf_counter()
+        zone_finished          = True
 
         for record in records:
-            if self.wazehist_recalculate_time_dist_abort_flag:
+            if self._is_recalc_stopped():
+                zone_finished = False
                 break
-
-            recd_cnt += 1
 
             try:
                 # If this record's location key is the same as the last one,
                 # increase the usage count of the last recd and delete this recd
                 if record[LOC_LAT_LONG_KEY] == last_recd_lat_long_key:
                     self.update_usage_cnt(last_recd_loc_id)
-                    criteria = (f"loc_id={record[LOC_ID]};")
-                    self._delete_record('locations', criteria)
+                    self._delete_record('locations', f"loc_id={record[LOC_ID]}")
                     log_info_msg(   f"Waze History > updated, (#{recd_cnt}), "
                                     f"deleted duplicate record, "
                                     f"LocationKey-{record[LOC_LAT_LONG_KEY]}, "
                                     f"id-{record[LOC_ID]}")
                     deleted_cnt += 1
+                    update_cnt  += 1
+                    recd_cnt    += 1
+                    self.recalc_remaining_cnt = max(self.recalc_remaining_cnt - 1, 0)
+                    continue
+
+                # Space out the Waze requests so tracking can still use Waze
+                if self.recalc_request_cnt > 0:
+                    self._recalc_wait()
+                    if self._is_recalc_stopped():
+                        zone_finished = False
+                        break
+
+                self.recalc_request_cnt += 1
+                update_time_flag, update_dist_flag, new_time, new_dist = \
+                            self._update_wazehist_record(
+                                                    recd_cnt,
+                                                    zone_from_loc,
+                                                    record[LOC_LAT_LONG_KEY],
+                                                    record[LOC_ID],
+                                                    record[LOC_TIME],
+                                                    record[LOC_DIST])
+
+                # iCloud3 was restarted during the request (WazeRouteCalc was reset)
+                if self._is_recalc_run_replaced:
+                    zone_finished = False
+                    break
+
+                # Waze is limiting requests (HTTP 429). Stop and pause Waze for tracking
+                # too. This record was not done and is the first one next time.
+                if self.WazeRouteCalc.is_rate_limited:
+                    Gb.Waze._pause_waze_rate_limited(self.WazeRouteCalc.retry_after_secs)
+                    zone_finished = False
+                    break
+
+                recd_cnt += 1
+                self.recalc_remaining_cnt = max(self.recalc_remaining_cnt - 1, 0)
+                last_recd_lat_long_key = record[LOC_LAT_LONG_KEY]
+                last_recd_loc_id       = record[LOC_ID]
+
+                if update_time_flag or update_dist_flag:
                     update_cnt += 1
 
-                # Get new waze time & distance and update the location record
-                else:
-                    last_recd_lat_long_key = record[LOC_LAT_LONG_KEY]
-                    last_recd_loc_id       = record[LOC_ID]
+                # Save the last record done so the next run starts after it
+                self._update_record(UPDATE_ZONES_RECALC_STATUS, [1, last_recd_loc_id, zone_id])
 
-                    update_time_flag, update_dist_flag, new_time, new_dist = \
-                                self._update_wazehist_record(
-                                                        recd_cnt,
-                                                        zone_from_loc,
-                                                        record[LOC_LAT_LONG_KEY],
-                                                        record[LOC_ID],
-                                                        record[LOC_TIME],
-                                                        record[LOC_DIST])
+                progress_msg = self._recalc_progress(zone_dname,
+                                                    done_before_cnt + recd_cnt, zone_recd_cnt)
 
-                    # There was an error getting the new Waze time/dist info
-                    if update_time_flag or update_dist_flag:
-                        update_cnt += 1
-
-                running_time = time.perf_counter() - start_time
-                if (recd_cnt % 100) == 0:
-                    post_event( f"Waze History > Recalculate Route Time/Dist > "
-                                f"Zone-{zone_dname}, "
-                                f"Recd-{recd_cnt} of {self.total_recd_cnt}, "
-                                f"Updated-{update_cnt}, "
-                                f"ElapsedTime-{format_timer(running_time)}")
-
-                if (recd_cnt % 100) == 0:
-                    # timer = format_timer(running_time).replace(' secs', 's')
-                    # timer = timer.replace(' mins', 'm').replace(' min', 'm')
-                    # timer = timer.replace(' hrs', 'h').replace(' hr', 'h')
-                    alert_message =(f"Waze Hist > "
-                                    f"{zone_dname[:6]}, "
-                                    f"Recd-{recd_cnt}/{self.total_recd_cnt} "
-                                    f"({(recd_cnt/self.total_recd_cnt*100):.0f}%), "
-                                    f"Updated-{update_cnt} "
-                                    f"{CRLF}Select Action > WazeHist Recalculate... again to cancel")
-                    post_greenbar_msg(alert_message)
-                    refresh_event_log()
+                # Post the progress every hour
+                if time_now_secs() >= self.recalc_progress_posted_secs + 3600:
+                    post_event(f"WazeHist Recalc > {progress_msg}")
+                    self.recalc_progress_posted_secs = time_now_secs()
 
             except:
                 post_internal_error(traceback.format_exc)
 
-            if self.wazehist_recalculate_time_dist_abort_flag:
-                break
+        try:
+            #** 5/15/2022 Delete all records with invalid times or distances
+            self._delete_record('locations', 'time < 0 or distance < 0')
+        except:
+            post_internal_error(traceback.format_exc)
 
-            try:
-                #** 5/15/2022 Delete all records with invalid times or distances
-                self._delete_record('locations', 'time < 0 or distance < 0')
+        if zone_finished:
+            # Save the zone's new location, it is used again (zone_id > 0)
+            zone_data = [Zone.latitude5, Zone.longitude5, 0, datetime_now(), 0, zone_id]
+            self._update_record(UPDATE_ZONES_TABLE, zone_data)
+            if Gb.wazehist_zone_id.get(zone, 0) == -zone_id:
+                Gb.wazehist_zone_id[zone] = zone_id
 
-            except:
-                post_internal_error(traceback.format_exc)
+        self.total_recd_cnt    += recd_cnt
+        self.total_recds_cnt   += len(records)
+        self.total_update_cnt  += update_cnt
+        self.total_deleted_cnt += deleted_cnt
 
-        running_time = time.perf_counter() - start_time
-        post_event( f"{EVLOG_NOTICE}Waze History Completed > Recalculate Route Time/Dist > "
-                    f"Zone-{zone_dname}, "
-                    f"Checked-{recd_cnt} of {self.total_recd_cnt}, "
-                    f"Updated-{update_cnt}, "
-                    f"Time-{format_timer(running_time)}")
-        post_greenbar_msg('')
-        refresh_event_log()
+        # A stopped zone is in the Stopped msg (wazehist_recalculate_time_dist)
+        if zone_finished:
+            post_event( f"WazeHist Recalc > Finished, "
+                        f"{self._recalc_progress(zone_dname, zone_recd_cnt, zone_recd_cnt)}, "
+                        f"Updated-{update_cnt}")
 
-        return recd_cnt, self.total_recd_cnt, update_cnt, deleted_cnt
+        return zone_finished
+
 #--------------------------------------------------------------------
     def _update_wazehist_record(self, recd_cnt, zone_from_loc, wazehist_to_loc,
                                             loc_id, current_time, current_dist):
@@ -837,6 +1214,11 @@ class WazeRouteHistory(object):
 
         wazehist_to_loc  = wazehist_to_loc.replace(':', ',')
 
+        # A local reference, an iCloud3 restart sets self.WazeRouteCalc to None
+        WazeRouteCalc = self.WazeRouteCalc
+        if WazeRouteCalc is None:
+            return False, False, 0, 0
+
         new_time  = current_time
         new_dist  = current_dist
         retry_cnt = 0
@@ -846,7 +1228,7 @@ class WazeRouteHistory(object):
                 to_lat  , to_long   = wazehist_to_loc.split(',')
 
                 new_time, new_dist = \
-                            self.WazeRouteCalc.calc_route_info  (from_lat, from_long,
+                            WazeRouteCalc.calc_route_info  (from_lat, from_long,
                                                                     to_lat, to_long,
                                                                     log_results_flag=False)
                 break

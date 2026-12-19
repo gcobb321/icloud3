@@ -229,6 +229,7 @@ class GlobalVariables(object):
     Devices_by_icloud_device_id     = {}  # Devices by the icloud device_id receive from Apple
     Devices_by_mobapp_dname         = {}  # All verified Devices by the  conf_mobapp_dname
     Devices_by_nearby_group         = {}  # Device by group within  50mm of each other
+    together_groups                 = []  # Together groups of devices that are away (tracking/together.py)
     name_x_devicename               = {}  # Device.name by devicename and devicename by Device.fname
     inactive_fname_by_devicename    = {}  # Devices with tracking_mode=inactive
     entity_reg_items_by_status      = {}  # Entity registry icloud3 devicename errors by (orphaned, disabled, deleted)
@@ -495,6 +496,7 @@ class GlobalVariables(object):
     waze_history_track_direction    = DEFAULT_GENERAL_CONF[CONF_WAZE_HISTORY_TRACK_DIRECTION]
 
     statzone_fname                  = DEFAULT_GENERAL_CONF[CONF_STAT_ZONE_FNAME]
+    statzone_place_name             = False     # Name StatZones after the place (OpenStreetMap)
     statzone_base_latitude          = DEFAULT_GENERAL_CONF[CONF_STAT_ZONE_BASE_LATITUDE]
     statzone_base_longitude         = DEFAULT_GENERAL_CONF[CONF_STAT_ZONE_BASE_LONGITUDE]
     statzone_inzone_interval_secs   = DEFAULT_GENERAL_CONF[CONF_STAT_ZONE_INZONE_INTERVAL] * 60

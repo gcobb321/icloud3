@@ -854,7 +854,7 @@ def _send_auth_code_needed_mobapp_msg(AppleAcct, needed_secs, first_device_only=
 #   HA REPAIRS ISSUES FOR THE APPLE ACCT STATUS
 #
 #<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
-# The issue's text is in 'issues' in strings.json & translations/en.json. The
+# The issue's text is in 'issues' in translations/en.json. The
 # translation key is the issue_id prefix.
 REPAIR_ISSUE_TERMS_OF_USE = 'apple_acct_terms_of_use'
 REPAIR_ISSUE_ACCT_LOCKED  = 'apple_acct_locked'

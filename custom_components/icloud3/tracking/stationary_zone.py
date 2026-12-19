@@ -10,7 +10,7 @@
 from ..global_variables import GlobalVariables as Gb
 from ..const            import (HIGH_INTEGER, NOT_SET, HHMMSS_ZERO,
                                 LATITUDE, LONGITUDE, GPS, RADIUS,
-                                STATZONE_RADIUS_1M,
+                                STATZONE_RADIUS_1M, STATZONE_MIN_RADIUS_M, STATZONE_PLACE_NAME_PREFIX,
                                 ENTER_ZONE, EXIT_ZONE, )
 from ..const_config     import (ZONE, NEXT_UPDATE, INTERVAL, )
 from ..const_char       import (RARROW, )
@@ -25,6 +25,7 @@ from ..utils.dist_util  import (format_dist_m, gps_distance_km, )
 from ..mobile_app       import mobapp_interface
 from ..tracking         import determine_interval as det_interval
 from ..zone             import iCloud3_StationaryZone
+from ..utils.place_name import place_name
 
 #--------------------------------------------------------------------
 def move_into_statzone_if_timer_reached(Device):
@@ -112,6 +113,9 @@ def move_device_into_statzone(Device):
     StatZone.attrs[LONGITUDE] = longitude
     StatZone.attrs[RADIUS]    = _get_statzone_radius(Device)
 
+    if Gb.statzone_place_name:
+        _set_statzone_place_name(StatZone, Device, latitude, longitude)
+
     StatZone.write_ha_zone_state(StatZone.attrs)
 
     # Set Stationary Zone at new location
@@ -133,6 +137,39 @@ def move_device_into_statzone(Device):
     _trigger_monitored_device_update(StatZone, Device, ENTER_ZONE)
 
     return True
+
+#--------------------------------------------------------------------
+def _set_statzone_place_name(StatZone, Device, latitude, longitude):
+    '''
+    Name the StatZone after the place it is set up at ('✣Glanerbrook'). The device
+    waits for the name (or the timeout) so the StatZone is written to HA and the
+    Mobile App once, with its final name.
+    When the name is already used by another zone, try the name with the estimated
+    house number that was dropped to make it fit ('Shores… ±191'), then add the
+    StatZone number ('Shores Drive (2)'). Keep the StatZon# name when the place has
+    no name or all of these are used.
+    '''
+    statzone_fname = (Gb.statzone_fname or 'StatZon#').replace('#', StatZone.statzone_id)
+    names, reason, location = place_name(latitude, longitude)
+    if location:
+        StatZone.set_osm_location(location)
+
+    if names == []:
+        post_event(Device, f"Stationary Zone Name > {statzone_fname} used, {reason}")
+        return
+
+    names_used = [Zone.fname    for Zone in Gb.HAZones
+                                if Zone is not StatZone and Zone.passive is False]
+    names = [f"{STATZONE_PLACE_NAME_PREFIX}{name}" for name in names]
+    name  = next((name for name in names if name not in names_used), None)
+    if name is None:
+        name = f"{names[-1]} ({StatZone.statzone_id})"
+        if name in names_used:
+            post_event(Device, f"Stationary Zone Name > {statzone_fname} used, {name} is used by another zone")
+            return
+
+    StatZone.set_place_name(name)
+    post_event(Device, f"Stationary Zone Name > {statzone_fname}{RARROW}{name}")
 
 #--------------------------------------------------------------------
 def create_StationaryZones_object():
@@ -309,28 +346,32 @@ def monitored_devices_in_statzone_count(StatZone):
 #--------------------------------------------------------------------
 def _get_statzone_radius(Device):
     '''
-    If a Device's location is very close to another zone when it is going into a StatZone,
-    create a small StatZone instead of one with a 100m radius. It is close if the
-    distance to the zone's edge is less than the 1/2 of the CloseZoneRadius + gps accuracy.
-    The StatZone small radius  is CloseZoneRadius/2
-    '''
+    If a Device's location is close to another zone when it is going into a StatZone,
+    make the StatZone smaller so it does not overlap that zone. Otherwise a poor gps
+    location can put the Device in the other zone (the smallest zone is selected when
+    the Device is in more than one zone).
 
-    CloseZones = [Zone
-                for Zone in Gb.HAZones
-                if (Zone.passive is False
-                    and Zone.distance_m(Device.loc_data_latitude, Device.loc_data_longitude) <= \
-                        (Zone.radius_m*1.5 + Device.loc_data_gps_accuracy))]
+    The zone is close if its edge is less than the StatZone radius from the Device. The
+    StatZone radius is the distance to the closest zone's edge, but not less than
+    STATZONE_MIN_RADIUS_M (zone_handler.select_zone keeps the Device in its StatZone
+    when it is not inside the other zone's radius).
+    '''
+    edge_dist_m_by_Zone = {Zone: (Zone.distance_m(Device.loc_data_latitude, Device.loc_data_longitude)
+                                        - Zone.radius_m)
+                                for Zone in Gb.HAZones
+                                if Zone.passive is False}
+    CloseZones = [Zone  for Zone, edge_dist_m in edge_dist_m_by_Zone.items()
+                        if edge_dist_m < Gb.statzone_radius_m]
 
     if is_empty(CloseZones):
         return Gb.statzone_radius_m
 
-    CloseZone = CloseZones[0]
+    CloseZone   = min(CloseZones, key=lambda Zone: edge_dist_m_by_Zone[Zone])
+    edge_dist_m = edge_dist_m_by_Zone[CloseZone]
 
-    statzone_radius = int(CloseZone.radius_m/2)
-    edge_dist_m = (CloseZone.distance_m(Device.loc_data_latitude, Device.loc_data_longitude) -
-                        CloseZone.radius_m)
+    statzone_radius = max(int(edge_dist_m), STATZONE_MIN_RADIUS_M)
 
-    post_event(Device, (f"Close to {CloseZone.dname} ({format_dist_m(edge_dist_m)}), "
+    post_event(Device, (f"Close to {CloseZone.dname} ({format_dist_m(max(edge_dist_m, 0))}), "
                         f"Small StatZone created ({format_dist_m(statzone_radius)})"))
 
     return statzone_radius

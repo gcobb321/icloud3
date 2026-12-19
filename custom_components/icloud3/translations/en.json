@@ -49,8 +49,11 @@
       "hwkey_auth_not_avail": "❌ The Security Key is not inserted into the HA Server, insert and retry",
       "hwkey_auth_failed": "❌ Security Key authentication failed. Error: {info_msg}",
 
+      "apple_acct_locked_security": "❌ Login Failed, Apple has locked this Apple Account for security reasons. Go to https://iforgot.apple.com to unlock it or reset the password. Then save the Apple Account again to log into it.",
       "apple_acct_not_logged_into": "The Apple Account is not logged into (Invalid Username or Password)",
       "apple_acct_inupw_valid": "❌ Invalid Username or Password",
+      "apple_acct_signin_refused": "❌ Apple refused the Sign-in, try again later",
+      "apple_acct_signin_wait": "⏳ An Apple Sign-in was just done, Submit again after {signin_time}",
       "reauth_apple_acct_unknown": "Apple account requesting Authentication Code is unknown",
       "apple_acct_terms_update_accepted": "✅ Apple Acct `Terms of Use` Update Accepted",
       "apple_acct_terms_of_use_update_needed": "An Apple Account requires `Terms of Use` approval (Auth Apple Acct screen)",
@@ -174,6 +177,8 @@
       "apple_acct_locate_all_reqd": "All devices must be located. Other Family devices are tracked with this Apple Account",
       "apple_acct_login_error_ipv6": "IPv6 DETECTED > Apple location server does not respond to IPv6 requests → Go to HA Devices & Settings > System > Network > Configure network interfaces. Then disable IPv6 and restart HA",
       "apple_acct_inupw_valid": "❌ Invalid Username or Password",
+      "apple_acct_signin_refused": "❌ Apple refused the Sign-in, try again later",
+      "apple_acct_signin_wait": "⏳ An Apple Sign-in was just done, Submit again after {signin_time}",
       "apple_acct_invalid_format": "❌ Invalid Apple Account, it must be an email address or phone number",
       "apple_acct_login_error_503": "Apple Acct Login Error 503, Apple Server Refused/Rejected Request. Exit Configure screens to reset iCloud3 and Apple Accts. Then try again or retry later",
       "apple_acct_login_error_503_ha_icloud": "Apple Acct Login Error 503, Apple Server Refused/Rejected Request. The Home Assistant Apple iCloud integration is also signing into this Apple Account. Two integrations signing into the same account can contribute to Apple refusing signins (503) and to locked accounts. Consider disabling it. Exit Configure screens to reset iCloud3 and Apple Accts. Then try again or retry later",
@@ -875,6 +880,7 @@
         "data": {
           "stat_zone_header":     "⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯ STATIONARY ZONE",
           "stat_zone_fname":      "FRIENDLY NAME BASE - Name to display when in a Stationary Zone (StatZone)",
+          "stat_zone_place_name": "USE OSM LOCATION NAME AS ZONE NAME - Use the OpenStreetMap location (place name, street address) as the Stationary Zone name",
           "stat_zone_still_time": "NO MOVEMENT TIME",
           "stat_zone_inzone_interval": "INZONE INTERVAL",
           "passthru_zone_header": "⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯ ENTER ZONE DELAY",
@@ -888,7 +894,8 @@
           "passthru_zone_time": "Delay processing an Enter Zone Trigger that you may be driving through and not actually entering",
           "stat_zone_still_time": "Time at the same location before moving into a Stationary Zone",
           "stat_zone_inzone_interval": "Time interval between location requests when in a Stationary Zone",
-          "stat_zone_fname": "Display this value in the Event Log, device_tracker, travel direction and zone entities when the device is in a Stationary Zone. iCloud3 assigns a number to the Stationary Zone. Use the wildcard character '#' to display this value in the Stationary Zone's name (StatZon1, StatZon2, etc). Note: A 7-letter name leaves room for the name and number to be displayed on iPhone screens without being truncated."
+          "stat_zone_fname": "Display this value in the Event Log, device_tracker, travel direction and zone entities when the device is in a Stationary Zone. iCloud3 assigns a number to the Stationary Zone. Use the wildcard character '#' to display this value in the Stationary Zone's name (StatZon1, StatZon2, etc). Note: A 7-letter name leaves room for the name and number to be displayed on iPhone screens without being truncated.",
+          "stat_zone_place_name": "Look up the name of the location on OpenStreetMap. Then use the place name or street address, if available, as the Stationary Zone's name. (nominatim.openstreetmap.org, © OpenStreetMap contributors)."
         }
       },
 
@@ -978,12 +985,12 @@
 
     "apple_acct_locked": {
       "title": "iCloud3: **{account}**, Apple Acct is Locked",
-      "description": "Apple reports that the **{account}** Apple Account is locked. Device location data will no longer be provided for the **{account}** Apple Account until it is unlocked. Tracking will be limited to the Location data provided by the Mobile App.\n\nSign into *www.icloud.com* or go to https://iforgot.apple.com to unlock the account. Then restart iCloud3 (*iCloud3 Configure > Tools > Restart iCloud3*).\n\nThis entry is removed when iCloud3 starts and Apple reports the account is unlocked.",
+      "description": "Apple reports that the **{account}** Apple Account is locked. Device location data will no longer be provided for the **{account}** Apple Account until it is unlocked. Tracking will be limited to the Location data provided by the Mobile App.\n\nGo to https://iforgot.apple.com to unlock the account. Signing into *www.icloud.com* does not unlock it. Then restart iCloud3 (*iCloud3 Configure > Tools > Restart iCloud3*).\n\nThis entry is removed when iCloud3 starts and Apple reports the account is unlocked.",
       "fix_flow": {
         "step": {
           "confirm": {
             "title": "iCloud3: {account} (Account Locked)",
-            "description": "### {account} > Apple Account is Locked\n\nApple reports that the **{account}** Apple Account is locked. Device location data will no longer be provided for the **{account}** Apple Account until it is unlocked.\n\nSign into *www.icloud.com* or go to https://iforgot.apple.com to unlock the account. Then restart iCloud3.\n\nSelect **Submit** to remove this notice. It is posted again the next time iCloud3 starts if the account is still locked."
+            "description": "### {account} > Apple Account is Locked\n\nApple reports that the **{account}** Apple Account is locked. Device location data will no longer be provided for the **{account}** Apple Account until it is unlocked.\n\nGo to https://iforgot.apple.com to unlock the account. Signing into *www.icloud.com* does not unlock it. Then restart iCloud3.\n\nSelect **Submit** to remove this notice. It is posted again the next time iCloud3 starts if the account is still locked."
           }
         },
         "create_entry": {
@@ -1090,6 +1097,8 @@
           "apple_acct_locate_all_reqd": "All devices must be located. Other Family devices are tracked with this Apple Account",
           "apple_acct_login_error_ipv6": "IPv6 DETECTED > Apple location server does not respond to IPv6 requests → Go to HA Devices & Settings > System > Network > Configure network interfaces. Then disable IPv6 and restart HA",
           "apple_acct_inupw_valid": "❌ Invalid Username or Password",
+          "apple_acct_signin_refused": "❌ Apple refused the Sign-in, try again later",
+          "apple_acct_signin_wait": "⏳ An Apple Sign-in was just done, Submit again after {signin_time}",
           "apple_acct_invalid_format": "❌ Invalid Apple Account, it must be an email address or phone number",
           "apple_acct_login_error_503": "Apple Acct Login Error 503, Apple Server Refused/Rejected Request. Exit Configure screens to reset iCloud3 and Apple Accts. Then try again or retry later",
           "apple_acct_login_error_503_ha_icloud": "Apple Acct Login Error 503, Apple Server Refused/Rejected Request. The Home Assistant Apple iCloud integration is also signing into this Apple Account. Two integrations signing into the same account can contribute to Apple refusing signins (503) and to locked accounts. Consider disabling it. Exit Configure screens to reset iCloud3 and Apple Accts. Then try again or retry later",
@@ -1316,6 +1325,8 @@
           "apple_acct_locate_all_reqd": "All devices must be located. Other Family devices are tracked with this Apple Account",
           "apple_acct_login_error_ipv6": "IPv6 DETECTED > Apple location server does not respond to IPv6 requests → Go to HA Devices & Settings > System > Network > Configure network interfaces. Then disable IPv6 and restart HA",
           "apple_acct_inupw_valid": "❌ Invalid Username or Password",
+          "apple_acct_signin_refused": "❌ Apple refused the Sign-in, try again later",
+          "apple_acct_signin_wait": "⏳ An Apple Sign-in was just done, Submit again after {signin_time}",
           "apple_acct_invalid_format": "❌ Invalid Apple Account, it must be an email address or phone number",
           "apple_acct_login_error_503": "Apple Acct Login Error 503, Apple Server Refused/Rejected Request. Exit Configure screens to reset iCloud3 and Apple Accts. Then try again or retry later",
           "apple_acct_login_error_503_ha_icloud": "Apple Acct Login Error 503, Apple Server Refused/Rejected Request. The Home Assistant Apple iCloud integration is also signing into this Apple Account. Two integrations signing into the same account can contribute to Apple refusing signins (503) and to locked accounts. Consider disabling it. Exit Configure screens to reset iCloud3 and Apple Accts. Then try again or retry later",

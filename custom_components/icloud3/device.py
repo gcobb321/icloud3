@@ -200,12 +200,16 @@ class iCloud3_Device(TrackerEntity):
         self.near_device_checked_secs     = 0               # When the nearby devices were last updated
         self.near_device_used             = ''
         self.near_device_msg              = ''              # Last Near Device message displayed in EvLog
+        self.traveling_with_msg           = ''              # Last Traveling With msg posted (det_interval.post_near_devices_msg)
+        self.together_apart_cnt           = 0               # Updates in a row apart from its Together group (together.py)
+        self.together_left_apart          = False           # Left its Together group by moving apart, no zone exit link until in a zone
         self.dist_apart_msg               = ''              # Distance to all other devices msg set in icloud3_main
         self.dist_apart_msg_by_devicename = {}              # Distance to all other devices msg set in icloud3_main
         self.dist_apart_msg2              = ''              # Distance to all other devices msg set in icloud3_main
         self.dist_apart_msg_by_devicename2= {}              # Distance to all other devices msg set in icloud3_main
         self.dist_to_devices_data         = []              # Near devices msg displayed in the det_interval.post_neary_devices_msg
         self.dist_to_devices_secs         = 0               # Near devices msg displayed in the det_interval.post_neary_devices_msg
+        self.dist_to_devices_posted       = {}              # {devicename: dist_m} when the DistTo Devices msg was last posted
         self.last_update_loc_secs         = 0               # Located secs from the device tracker entity update
         self.last_update_loc_time         = DATETIME_ZERO   # Located time from the device tracker entity update
         self.last_update_gps_accuracy     = 0

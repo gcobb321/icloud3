@@ -47,7 +47,7 @@ from ..const_config     import (TRIGGER, ZONE, BATTERY_STATUS, CONF_ENCODE_PASSW
                                 CONF_DISCARD_POOR_GPS_INZONE, CONF_WAZE_USED, CONF_WAZE_REGION,
                                 CONF_WAZE_MAX_DISTANCE, CONF_WAZE_MIN_DISTANCE, CONF_WAZE_REALTIME,
                                 CONF_WAZE_HISTORY_DATABASE_USED, CONF_WAZE_HISTORY_MAX_DISTANCE,
-                                CONF_WAZE_HISTORY_TRACK_DIRECTION, CONF_STAT_ZONE_FNAME,
+                                CONF_WAZE_HISTORY_TRACK_DIRECTION, CONF_STAT_ZONE_FNAME, CONF_STAT_ZONE_PLACE_NAME,
                                 CONF_STAT_ZONE_STILL_TIME, CONF_STAT_ZONE_INZONE_INTERVAL,
                                 CONF_STAT_ZONE_BASE_LATITUDE, CONF_STAT_ZONE_BASE_LONGITUDE,
                                 CONF_DISPLAY_TEXT_AS, CONF_IC3_DEVICENAME, CONF_FNAME,
@@ -445,6 +445,7 @@ def set_global_variables_from_conf_parameters(evlog_msg=True):
         # Setup the Stationary Zone location and times
         # The stat_zone_base_lat/long will be adjusted after the Home zone is set up
         Gb.statzone_fname                 = Gb.conf_general[CONF_STAT_ZONE_FNAME].strip()
+        Gb.statzone_place_name            = Gb.conf_general[CONF_STAT_ZONE_PLACE_NAME]
         Gb.statzone_still_time_secs       = Gb.conf_general[CONF_STAT_ZONE_STILL_TIME] * 60
         Gb.statzone_inzone_interval_secs  = Gb.conf_general[CONF_STAT_ZONE_INZONE_INTERVAL] * 60
         Gb.is_statzone_used               = (14400 > Gb.statzone_still_time_secs > 0)
@@ -1124,6 +1125,8 @@ def create_Zones_object():
         evlog_msg += (  f"{CRLF_DOT}Stationary Zone > {Gb.statzone_fname} (r{Gb.HomeZone.radius_m}m{r_ft}), "
                         f"{CRLF_HDOT}DistMoveLimit-{format_dist_km(Gb.statzone_dist_move_limit_km)}, "
                         f"DistFromAnotherZone-{format_dist_km(Gb.statzone_min_dist_from_zone_km)}")
+        osm_status = '' if Gb.statzone_place_name else 'Not '
+        evlog_msg += f"{CRLF_HDOT}OpenStreetMap-{osm_status}Used"
     else:
         evlog_msg += f"{CRLF_DOT}STATIONARY ZONES ARE NOT USED"
     post_event(evlog_msg)
@@ -2043,7 +2046,7 @@ def _check_for_replacement_device(AppleAcct, conf_device, AADev):
 
 #............................................................................
 # HA Repairs issues for a newer Apple device. The issue's text is in 'issues' in
-# strings.json & translations/en.json. The translation key is the issue_id prefix.
+# translations/en.json. The translation key is the issue_id prefix.
 REPAIR_ISSUE_DEVICE_REPLACED          = 'device_replaced'
 REPAIR_ISSUE_DEVICE_REASSIGNED        = 'device_reassigned'
 REPAIR_ISSUE_APPLE_ACCT_REASSIGNED    = 'apple_acct_reassigned'

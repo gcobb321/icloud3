@@ -1206,7 +1206,8 @@ def _set_entity_reg_data(entity_key, entity_data):
     devicename, sensor_base = get_devicename_sensor_base(sensor_name)
 
     disabled_by_raw = entity_data.disabled_by
-    disabled_by = disabled_by_raw.value if disabled_by_raw else None
+    # A deleted entry's disabled_by can be HA's UNDEFINED sentinel (truthy, no .value) (#761)
+    disabled_by = getattr(disabled_by_raw, 'value', None)
 
     # device_id is not specified for a deleted entity
     try:
@@ -1337,7 +1338,8 @@ def _set_device_reg_data(device_data):
 
     domain, devicename = _get_domain_devicename(device_data)
     disabled_by_raw = device_data.disabled_by
-    disabled_by = disabled_by_raw.value if disabled_by_raw else None
+    # A deleted entry's disabled_by can be HA's UNDEFINED sentinel (truthy, no .value) (#761)
+    disabled_by = getattr(disabled_by_raw, 'value', None)
 
     data_item = {}
     data_item['entity_id']       = f'{PLATFORM_DEVICE_TRACKER}.{devicename}'

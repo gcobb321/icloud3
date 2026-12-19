@@ -367,9 +367,9 @@ async def async_user_auth_code_request(auth_key):
         # the 2fa challenge, a code can not be requested or used
         if AppleAcct.login_successful_srp is False:
             status_msg = SIGNIN_FAILED
-            evlog_msg  = (  f"{EVLOG_ALERT}Apple rejected the Password Sign-in, an Auth Code "
-                            f"can not be requested, "
-                            f"{AppleAcct.code_description(AppleAcct.response_code_pw)}")
+            evlog_msg  = (  f"{EVLOG_ALERT}Apple Acct > {AppleAcct.account_owner}, "
+                            f"{AppleAcct.pw_signin_refused_desc}, Auth Code not requested, "
+                            f"Try again later")
 
         AppleAcct.was_auth_code_requested = True
         Gb.AppleAcct_reauth_needed = AppleAcct

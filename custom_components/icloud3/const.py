@@ -9,7 +9,7 @@
 #                        This service will send a message to the selected device
 #
 #<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
-VERSION                         = '3.8.3'
+VERSION                         = '3.8.4'
 VERSION_BETA                    = ''
 #-----------------------------------------
 DOMAIN                          = 'icloud3'
@@ -353,6 +353,8 @@ NEAR_DEVICE_DISTANCE         = 25       # Distance between nearby devices  (det_
 MOBAPP_TRIGGER_MIN_MOVED_KM  = 1        # Signaled/Periodic before next update is discarded if moved less (mobapp_data_handler)
 PASS_THRU_ZONE_INTERVAL_SECS = 60       # Delay time before moving into a non-tracked zone to see if if just passing thru
 STATZONE_RADIUS_1M           = 1
+STATZONE_MIN_RADIUS_M        = 25       # Smallest StatZone set up next to a zone so they do not overlap (stationary_zone)
+STATZONE_PLACE_NAME_PREFIX   = '✣'#⛯' #'❂'     # Marks a StatZone named after its place ('Glanerbrook')
 ICLOUD3_ERROR_MSG            = "ICLOUD3 ERROR-SEE EVENT LOG"
 
 # A tracked device that is offline this long can be replaced by a newer device
@@ -362,10 +364,10 @@ REPLACED_DEVICE_OFFLINE_SECS = 3600
 # A tracked device that is not in the Apple acct's device list this long was removed
 # (wiped, removed from the Apple acct, Find My turned off). It is checked every
 # 15-mins (4 refreshes) before iCloud3 is restarted to reassign or report it.
-MISSING_DEVICE_RESTART_IN_SECS          = 3600
-MISSING_DEVICE_INTERVAL_SECS = 900
-FMLY_MEMBER_MISSING_CNT          = 3     # Refreshes in a row without a Family Sharing member's devices
-FMLY_MEMBER_MISSING_RETRY_SECS   = 900   # then no refresh is requested for them for 15-mins
+MISSING_DEVICE_RESTART_IN_SECS = 3600
+MISSING_DEVICE_INTERVAL_SECS   = 900
+FMLY_MEMBER_MISSING_CNT        = 3     # Refreshes in a row without a Family Sharing member's devices
+FMLY_MEMBER_MISSING_RETRY_SECS = 900   # then no refresh is requested for them for 15-mins
 
 # Event Log variables
 EVENT_RECDS_MAX_CNT_BASE = 1500         # Used to calculate the max recds to store
@@ -707,6 +709,10 @@ VERT_ACCURACY              = 'vertical_accuracy'
 EVENT_LOG                  = 'event_log'
 PICTURE                    = 'entity_picture'
 ICON                       = 'icon'
+ADDRESS                    = 'address'     # StatZone OpenStreetMap location (zone attributes)
+PLACE                      = 'place'
+STREET                     = 'street'
+CITY                       = 'city'
 RAW_MODEL                  = 'raw_model'
 MODEL                      = 'model'
 MODEL_DISPLAY_NAME         = 'model_display_name'

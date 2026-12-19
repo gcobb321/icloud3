@@ -50,7 +50,7 @@ class iCloud3RepairFlow(ConfirmRepairFlow):
     stays in Repairs if the handler is not available or failed.
 
     The message displayed after it was fixed is the issue's
-    fix_flow.create_entry.<key> text in strings.json & translations/en.json, with the
+    fix_flow.create_entry.<key> text in translations/en.json, with the
     issue's placeholders. The handler returns True ('default' key) or the key. HA
     displays its own 'fixed' message if the issue does not have the text.
     '''
@@ -99,7 +99,7 @@ class iCloud3ConfigRepairFlow(ConfirmRepairFlow, OptionsFlow_Common_Steps,
         - The configuration was changed - Save it, restart iCloud3 and remove the issue
         - Nothing was changed           - Close the dialog, the issue stays in Repairs
 
-    The screen text is in the issue's fix_flow in strings.json & translations/en.json,
+    The screen text is in the issue's fix_flow in translations/en.json,
     not in the 'options' section used by iCloud3 Configure.
     '''
     # The step_id the step_... screens return to when they are done

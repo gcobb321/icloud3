@@ -9,7 +9,7 @@ from ...utils.utils         import (instr, is_number, is_empty, isnot_empty, dic
 from ...utils.messaging     import (_log, log_info_msg, log_exception, log_debug_msg,
                                     post_event, post_alert, post_greenbar_msg, update_alert_sensor,)
 
-from ...utils.time_util     import (secs_to_hhmm, )
+from ...utils.time_util     import (secs_to_hhmm, secs_to_time, time_now_secs, )
 
 from ...apple_acct          import apple_acct_support_cf as aascf
 from ...apple_acct          import user_auth_code_handler as uach
@@ -124,7 +124,12 @@ class OptionsFlow_Reauth_Steps:
                                     'auth_code_from_applecom_login']
                         or ui_auth_code != '')
                     and aascf.is_apple_acct_logged_into(AppleAcct.apple_id) is False):
-                self.errors['account_selected'] = 'apple_acct_not_logged_into'
+                # Apple locked the Apple Acct (-20209 or dsInfo 'locked'): point to iforgot, not the password
+                if AppleAcct is not None and (AppleAcct.account_locked
+                                                or AppleAcct.is_pw_signin_locked):
+                    self.errors['account_selected'] = 'apple_acct_locked_security'
+                else:
+                    self.errors['account_selected'] = 'apple_acct_not_logged_into'
                 self.errors[AUTH_CODE] = ''
                 action_item = ''
 
@@ -205,6 +210,26 @@ class OptionsFlow_Reauth_Steps:
                             self.errors[AUTH_CODE] = 'hwkey_auth_not_avail'
                             return await self.async_step_reauth(user_input=user_input, errors=self.errors)
 
+                    # A Password sign-in is needed (no live 2fa challenge to reuse) and the
+                    # last one was less than SRP_SIGNIN_MIN_INTERVAL_SECS ago. Tell the user
+                    # when to Submit again instead of holding the screen while the sign-in
+                    # waits (_wait_for_srp_signin_interval). The -20101 retry still waits.
+                    srp_wait_secs = AppleAcct.srp_signin_wait_secs
+                    if (srp_wait_secs > 0
+                            and (AppleAcct.is_auth_method_HWKEY
+                                    or AppleAcct.is_2fa_challenge_session_live is False)):
+                        signin_time = secs_to_time(time_now_secs() + srp_wait_secs)
+                        log_info_msg(   f"{AppleAcct.apple_user} > Request Auth code, Password "
+                                        f"Sign-in was just done, Submit again after {signin_time}")
+                        self.errors[AUTH_CODE] = 'apple_acct_signin_wait'
+                        return self.async_show_form(step_id='reauth',
+                                    data_schema=forms.form_reauth(self, user_input=user_input,
+                                                                    reauth_apple_id=AppleAcct.apple_id),
+                                    errors=self.errors,
+                                    description_placeholders={
+                                            'auth_method': AppleAcct.current_auth_method.upper(),
+                                            'signin_time': signin_time})
+
                     # Request the auth code or tell user to click Auth button on screen
                     await self.request_auth_code_or_trigger_hwkey_keypress(AppleAcct)
 
@@ -227,8 +252,12 @@ class OptionsFlow_Reauth_Steps:
                     # would otherwise overwrite it and tell the user to wait for
                     # a code that Apple has refused to send.
                     if AppleAcct.login_successful_srp is False:
+                        # The password was already accepted (startup, Configure), a 400/401
+                        # here is Apple refusing the sign-in (-20101), not a wrong password
                         if AppleAcct.response_code_pw in [400, 401]:
-                            self.errors[AUTH_CODE] = 'apple_acct_inupw_valid'
+                            self.errors[AUTH_CODE] = 'apple_acct_signin_refused'
+                        elif AppleAcct.is_pw_signin_locked:
+                            self.errors[AUTH_CODE] = 'apple_acct_locked_security'
                         else:
                             self.errors[AUTH_CODE] = 'apple_acct_login_error_other'
 
@@ -425,9 +454,9 @@ class OptionsFlow_Reauth_Steps:
             # creates the 2fa challenge (401 -20101 Check the account information). A
             # code can not be requested or used.
             if AppleAcct.login_successful_srp is False:
-                post_alert( f"Apple Acct > {AppleAcct.account_owner}, Apple rejected the "
-                            f"Password Sign-in, an Auth Code can not be requested, "
-                            f"{AppleAcct.code_description(AppleAcct.response_code_pw)}")
+                post_alert( f"Apple Acct > {AppleAcct.account_owner}, "
+                            f"{AppleAcct.pw_signin_refused_desc}, Auth Code not requested, "
+                            f"Try again later")
                 waiting_msg = 'Password Sign-in Failed, Auth Code was not requested'
 
                 # No code was requested, do not post the 'Authentication needed' alert

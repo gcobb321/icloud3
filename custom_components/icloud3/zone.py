@@ -18,6 +18,7 @@
 from .global_variables  import GlobalVariables as Gb
 from .const             import (HOME, NOT_HOME, STATIONARY, HIGH_INTEGER,
                                 TITLE, FNAME, NAME, ID, FRIENDLY_NAME, ICON,
+                                ADDRESS, PLACE, STREET, CITY,
                                 LATITUDE, LONGITUDE, RADIUS, PASSIVE,
                                 STATZONE_RADIUS_1M,
                                 NON_ZONE_ITEM_LIST, )
@@ -290,6 +291,32 @@ class iCloud3_StationaryZone(iCloud3_Zone):
         self.zero_latitude = self.zero_longitude = 0
 
 #--------------------------------------------------------------------
+    def set_place_name(self, place_name):
+        '''
+        Name the StatZone after the place it is set up at ('Geleen - Glanerbrook').
+        The name is reset to the StatZon# name when the StatZone is reused
+        (__init__ is called again).
+        '''
+        statzone_fname = (Gb.statzone_fname or 'StatZon#').replace('#', self.statzone_id)
+        self.fname = place_name
+        self.fname_id = f"{place_name} ({statzone_fname})"
+        self.attrs[FRIENDLY_NAME] = place_name
+
+        self.setup_zone_display_name()
+        self.name = self.title = self.dname
+        Gb.zones_dname[self.zone] = self.dname
+
+#--------------------------------------------------------------------
+    def set_osm_location(self, location):
+        '''
+        Add the OpenStreetMap full address, place, street and city to the zone attributes
+        '''
+        self.attrs[ADDRESS] = location.get(ADDRESS, '')
+        self.attrs[PLACE]   = location.get(PLACE, '')
+        self.attrs[STREET]  = location.get(STREET, '')
+        self.attrs[CITY]    = location.get(CITY, '')
+
+#--------------------------------------------------------------------
     def initialize_zone_attrs(self):
         # base_attrs is used to set up the stationary zone and to reset it to passive
 
@@ -300,6 +327,13 @@ class iCloud3_StationaryZone(iCloud3_Zone):
         self.attrs[LONGITUDE] = self.zero_longitude
         self.attrs[RADIUS]    = Gb.statzone_radius_m
         self.attrs[PASSIVE]   = False
+
+        # OpenStreetMap location, set when the StatZone is set up (set_osm_location)
+        if Gb.statzone_place_name:
+            self.attrs[ADDRESS] = ''
+            self.attrs[PLACE]   = ''
+            self.attrs[STREET]  = ''
+            self.attrs[CITY]    = ''
 
         statzone_num = int(self.statzone_id)
         if statzone_num < 10:

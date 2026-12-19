@@ -14,7 +14,8 @@ from ...const_config        import (CONF_PICTURE_WWW_DIRS, CONF_DISPLAY_TEXT_AS,
                                     CONF_DISPLAY_ZONE_FORMAT, CONF_DEVICE_TRACKER_STATE_SOURCE,
                                     CONF_WAZE_USED, CONF_WAZE_SERVER,
                                     CONF_WAZE_HISTORY_DATABASE_USED,
-                                    CONF_WAZE_HISTORY_TRACK_DIRECTION, CONF_STAT_ZONE_STILL_TIME,
+                                    CONF_WAZE_HISTORY_TRACK_DIRECTION,
+                                    CONF_STAT_ZONE_STILL_TIME, CONF_STAT_ZONE_PLACE_NAME,
                                     CONF_CONFIG_FLOW_VERSION,
                                     DEFAULT_GENERAL_CONF, CF_GENERAL,             CONF_ICLOUD_REQUESTS_USE_IPV4, )
 
@@ -401,6 +402,7 @@ class OptionsFlow_Parameters_Steps:
 
         if utils_cf.no_errors(self):
             self.update_config_file(CF_GENERAL, user_input, action_item)
+            Gb.statzone_place_name = user_input.get(CONF_STAT_ZONE_PLACE_NAME, False)
             return await self.async_step_menu()
 
         return self.async_show_form(step_id='special_zones',
