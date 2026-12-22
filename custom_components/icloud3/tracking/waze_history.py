@@ -1187,6 +1187,7 @@ class WazeRouteHistory(object):
             self._update_record(UPDATE_ZONES_TABLE, zone_data)
             if Gb.wazehist_zone_id.get(zone, 0) == -zone_id:
                 Gb.wazehist_zone_id[zone] = zone_id
+            self.last_lat_long_key = ''         # Do not reuse the records read before the update
 
         self.total_recd_cnt    += recd_cnt
         self.total_recds_cnt   += len(records)
@@ -1285,7 +1286,13 @@ class WazeRouteHistory(object):
                 Zone = Gb.Zones_by_zone[zone_name]
                 zone_recd_gps = (zone_recd[ZON_LAT], zone_recd[ZON_LONG])
                 zone_distance_check = gps_distance_km(Zone.gps, zone_recd_gps)
-                Gb.wazehist_zone_id[zone_name] = zone_id if zone_distance_check <= 5 else HIGH_INTEGER
+                if zone_distance_check > 5:
+                    Gb.wazehist_zone_id[zone_name] = HIGH_INTEGER
+
+                # Recalculate the zone's time/distance values from its new location. It
+                # stays unused (zone_id < 0) until the recalculation finishes.
+                elif zone_recd[ZON_STATUS] != 1:
+                    self._update_record(UPDATE_ZONES_RECALC_STATUS, [1, 0, zone_id])
 
             except Exception as err:
                 log_exception(err)
@@ -1293,7 +1300,7 @@ class WazeRouteHistory(object):
 
         # Delete invalid zones
         deleted_msg = ""
-        zone_ids = str([v for v in Gb.wazehist_zone_id.values()]).replace('[', '').replace(']', '')
+        zone_ids = str([abs(v) for v in Gb.wazehist_zone_id.values()]).replace('[', '').replace(']', '')
         criteria = f" zone_id NOT IN ({zone_ids})"
 
         records = self._get_all_records('zones', criteria=criteria)
